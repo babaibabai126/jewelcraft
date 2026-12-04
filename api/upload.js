@@ -43,6 +43,16 @@ function authorized(req) {
   return pw === expected;
 }
 
+// Supabase direct host (db.<ref>.supabase.co) is IPv6-only — unreachable from
+// Vercel's IPv4-only serverless. Append the exact fix to the error message.
+function dbHint(msg) {
+  const url = process.env.DATABASE_URL || "";
+  if (/ENOTFOUND|EAI_AGAIN|ECONNREFUSED/.test(msg || "") && /db\.[a-z0-9-]+\.supabase\.co/i.test(url)) {
+    return " — DATABASE_URL uses the IPv6-only direct host, which Vercel cannot reach. In Supabase → Connect, copy the POOLER connection string (aws-0-<region>.pooler.supabase.com) and set it as DATABASE_URL, then Redeploy.";
+  }
+  return "";
+}
+
 async function readBody(req) {
   let body = "";
   for await (const chunk of req) {
@@ -137,7 +147,8 @@ module.exports = async (req, res) => {
       await storeInDb(buf, mime, name);
       res.status(200).json({ url, storage: "db", name, bytes: buf.length });
     } catch (e) {
-      res.status(500).json({ error: "Photo database store failed: " + ((e && e.message) || "unknown") });
+      const msg = (e && e.message) || "unknown";
+      res.status(500).json({ error: "Photo database store failed: " + msg + dbHint(msg) });
     }
     return;
   }

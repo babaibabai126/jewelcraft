@@ -55,6 +55,20 @@ function authorized(req) {
   return pw === expected;
 }
 
+// The Supabase DIRECT host (db.<ref>.supabase.co) is IPv6-only since 2024, and Vercel
+// serverless functions only have IPv4 egress -> every query fails with
+// getaddrinfo ENOTFOUND even though everything "looks" configured. Turn that
+// cryptic error into the exact fix (switch DATABASE_URL to the pooler string).
+function dbHint(msg) {
+  const url = process.env.DATABASE_URL || "";
+  if (/ENOTFOUND|EAI_AGAIN|ECONNREFUSED/.test(msg || "") && /db\.[a-z0-9-]+\.supabase\.co/i.test(url)) {
+    return " — DATABASE_URL uses the IPv6-only direct host (db.<ref>.supabase.co), which Vercel cannot reach. " +
+      "In Supabase → Connect, copy the POOLER connection string (postgresql://postgres.<ref>:<password>@aws-0-<region>.pooler.supabase.com:6543/postgres) " +
+      "and set it as DATABASE_URL in Vercel, then Redeploy.";
+  }
+  return "";
+}
+
 module.exports = async (req, res) => {
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Headers", "Content-Type, X-Admin-Password");
@@ -92,6 +106,7 @@ module.exports = async (req, res) => {
     }
     res.status(405).json({ error: "Method not allowed" });
   } catch (e) {
-    res.status(500).json({ error: "db", message: (e && e.message) || "unknown" });
+    const msg = (e && e.message) || "unknown";
+    res.status(500).json({ error: "db", message: msg + dbHint(msg) });
   }
 };

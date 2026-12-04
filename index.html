@@ -800,6 +800,15 @@ const Sync={
 
   password(){try{return Store.settings.admin.password||'';}catch(e){return '';}},
 
+  // error detail from an /api/state response — shows the server's real message
+  // (e.g. the IPv6/pooler hint) instead of a bare "HTTP 500"
+  async _errDetail(r){
+    let msg='HTTP '+r.status;
+    try{const j=await r.json();if(j&&(j.message||j.error))msg=String(j.message||j.error);}catch(_){}
+    if(msg.length>140)msg=msg.slice(0,137)+'…';
+    return msg;
+  },
+
   // pull server state -> merge (newer-wins by id + tombstones) -> save locally -> re-render -> push merged
   // quiet=true (background poll): no 'syncing' status flicker, and it only saves /
   // re-renders when the merge actually changed something (no focus/scroll disruption).
@@ -811,7 +820,7 @@ const Sync={
       const r=await fetch('/api/state',{method:'GET',headers:{'X-Admin-Password':this.password()}});
       if(r.status===503){this._setStatus('unconfigured','');return;}
       if(r.status===401){this._setStatus('error','wrong password — set ADMIN_PASSWORD env to match your login');return;}
-      if(!r.ok){this._setStatus('error','HTTP '+r.status);return;}
+      if(!r.ok){this._setStatus('error',await this._errDetail(r));return;}
       const j=await r.json();
       const serverState=j&&j.data;
       if(!serverState){ // server empty -> push local up
@@ -851,7 +860,7 @@ const Sync={
         const p=await fetch('/api/state',{method:'PUT',headers:{'X-Admin-Password':this.password(),'Content-Type':'application/json'},body:JSON.stringify({data:merged})});
         if(p.status===503){this._setStatus('unconfigured','');return;}
         if(p.status===401){this._setStatus('error','wrong password — set ADMIN_PASSWORD env to match your login');return;}
-        if(!p.ok){this._setStatus('error','HTTP '+p.status);return;}
+        if(!p.ok){this._setStatus('error',await this._errDetail(p));return;}
         this.lastSync=Date.now();this._setStatus('ok','');
         this._afterDataChange();
       }catch(e){console.warn('sync push failed:',e);this._setStatus('error','network');}

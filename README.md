@@ -71,19 +71,28 @@ This is what makes orders/photos entered on one phone appear on every other phon
 Postgres database — [Supabase](https://supabase.com) or [Neon](https://neon.com) both work (~2 minutes):
 
 1. Create a free project on Supabase (or Neon) and open its **Connect** / connection-string dialog.
-2. Copy the **connection string**. Supabase direct: `postgresql://postgres:<password>@db.<ref>.supabase.co:5432/postgres`. For serverless, prefer the **pooled** string (pgBouncer, port 6543) when your provider shows one — the direct string works too.
-3. Set it as `DATABASE_URL` in Vercel env vars.
+2. Copy the **pooler** connection string — **NOT the direct one**. In Supabase: **Connect** button (project
+   home, top bar) → *Connection string* → **Transaction pooler** (or **Session pooler**). It looks like
+   `postgresql://postgres.<ref>:<password>@aws-0-<region>.pooler.supabase.com:6543/postgres` — note the
+   username is `postgres.<ref>` (includes the project ref) and the host starts with `aws-0-<region>.pooler`.
+   ⚠️ **Do not use the direct string** `postgresql://postgres:<password>@db.<ref>.supabase.co:5432/postgres`:
+   that host is **IPv6-only** (no IPv4 DNS record), and Vercel's serverless functions only have IPv4
+   egress — every query fails with `getaddrinfo ENOTFOUND`, so nothing syncs even though everything
+   looks configured. (Neon's standard pooled string already works as-is.)
+3. Set it as `DATABASE_URL` in Vercel env vars, then **Redeploy**.
 4. Set `ADMIN_PASSWORD` to your login password (default `admin123`). The same value must match the
    password you log in with — if you change it in **Settings → Admin Access**, update `ADMIN_PASSWORD` too.
 
 | Variable | Value |
 | --- | --- |
-| `DATABASE_URL` | `postgresql://postgres:<password>@db.<ref>.supabase.co:5432/postgres` (or pooled `:6543`) |
+| `DATABASE_URL` | `postgresql://postgres.<ref>:<password>@aws-0-<region>.pooler.supabase.com:6543/postgres` (pooler — required on Supabase; `:5432` for session mode) |
 | `ADMIN_PASSWORD` | your login password (default `admin123`) |
 | `DATABASE_SSL` | optional — set to `false` only if your provider rejects SSL |
 
-The serverless function (`pg` / node-postgres) auto-creates a single `app_state` table (one JSON row).
-Open **Settings → Cloud Sync** to see the status ("connected" / "not set up" / "error") and tap **Sync Now**.
+The serverless function (`pg` / node-postgres) auto-creates a single `app_state` table (one JSON row)
+plus a `photos` table. Open **Settings → Cloud Sync** to see the status ("connected" / "not set up" /
+"error" — the error text explains exactly what to fix, e.g. the IPv6/pooler issue above) and tap
+**Sync Now**.
 
 > How it works: the app stays offline-first (localStorage). On login it pulls the shared state from
 > Postgres and merges (newer record wins by timestamp; deletions propagate via tombstones), then

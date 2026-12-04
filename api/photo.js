@@ -46,6 +46,16 @@ function sanitizeName(n) {
   return n;
 }
 
+// Supabase direct host (db.<ref>.supabase.co) is IPv6-only — unreachable from
+// Vercel's IPv4-only serverless. Append the exact fix to the error message.
+function dbHint(msg) {
+  const url = process.env.DATABASE_URL || "";
+  if (/ENOTFOUND|EAI_AGAIN|ECONNREFUSED/.test(msg || "") && /db\.[a-z0-9-]+\.supabase\.co/i.test(url)) {
+    return " — DATABASE_URL uses the IPv6-only direct host, which Vercel cannot reach. In Supabase → Connect, copy the POOLER connection string (aws-0-<region>.pooler.supabase.com) and set it as DATABASE_URL, then Redeploy.";
+  }
+  return "";
+}
+
 function ftpConfig() {
   const host = process.env.FTP_HOST;
   const user = process.env.FTP_USER;
@@ -117,7 +127,8 @@ module.exports = async (req, res) => {
         await getPool().query("SELECT 1");
         res.status(200).json({ configured: true, connected: true, mode: "db" });
       } catch (e) {
-        res.status(200).json({ configured: true, connected: false, mode: "db", error: (e && e.message) || "unknown" });
+        const msg = (e && e.message) || "unknown";
+        res.status(200).json({ configured: true, connected: false, mode: "db", error: msg + dbHint(msg) });
       }
       return;
     }
@@ -165,7 +176,7 @@ module.exports = async (req, res) => {
           if (buf) { serveImage(res, buf, mimeFromExt); return; }
         } catch (_) { /* fall through */ }
       }
-      res.status(500).json({ error: "db", message: (e && e.message) || "unknown" });
+      res.status(500).json({ error: "db", message: ((e && e.message) || "unknown") + dbHint(e && e.message) });
       return;
     }
     if (row && row.buf && row.buf.length) {
