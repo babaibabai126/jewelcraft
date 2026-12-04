@@ -781,8 +781,8 @@ function openModal({title,body,footer,size=''}){
 }
 function closeModal(){document.getElementById('modalRoot').innerHTML='';}
 
-/* ============ CLOUD SYNC (Neon Postgres, optional / offline-first) ============ */
-// Cross-device sync of the whole app state via /api/state (one JSONB row in Neon).
+/* ============ CLOUD SYNC (Postgres — Supabase/Neon, optional / offline-first) ============ */
+// Cross-device sync of the whole app state via /api/state (one JSONB row in Postgres).
 // localStorage stays the primary store, so the app works fully offline; this layer
 // reconciles with the server when reachable. Photos are FTP URLs, so they travel
 // with the order data automatically. If DATABASE_URL isn't configured on the server,

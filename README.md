@@ -19,14 +19,14 @@ centralized, mobile-friendly system.
 - **Deliveries** — overdue, due-this-week, ready and upcoming, with quick "Mark Delivered".
 - **Printable receipt / job card** — shop header, customer details, items table (with photo thumbnails), payment summary (cash + gold breakdown), notes, signature lines.
 - **Reports** — revenue trend chart, status distribution, top customers, summary stats.
-- **Cross-device cloud sync (optional)** — customers, orders, payments & photos sync across all your phones via Neon Postgres. Offline-first: the app keeps working locally even when sync is off or unreachable.
+- **Cross-device cloud sync (optional)** — customers, orders, payments & photos sync across all your phones via Postgres (Supabase/Neon). Offline-first: the app keeps working locally even when sync is off or unreachable.
 - **Data backup** — export / import JSON backup; clear-all-data reset.
 - **Fully responsive** — phone, tablet and desktop; sidebar collapses to a drawer on mobile.
 
 ## 🚀 Deploy to Vercel
 
 The app is a static `index.html` plus two serverless functions: `/api/upload` (FTP photo storage) and
-`/api/state` (cross-device data sync via Neon). No build step.
+`/api/state` (cross-device data sync via Postgres). No build step.
 
 1. Push this repository to GitHub.
 2. Go to [vercel.com](https://vercel.com) → **Add New… → Project** → import the repository.
@@ -57,31 +57,32 @@ If the FTP upload fails for any reason, the photo is still attached locally, so 
 ### Cross-device cloud sync (`/api/state`) — recommended
 
 This is what makes orders/photos entered on one phone appear on every other phone. It needs a free
-Neon Postgres database (takes ~2 minutes):
+Postgres database — [Supabase](https://supabase.com) or [Neon](https://neon.com) both work (~2 minutes):
 
-1. Sign up at [neon.com](https://neon.com) → **Create Project** → accept the defaults.
-2. Copy the **pooled** connection string (the one whose host ends in `-pooler`), shown on the project dashboard.
+1. Create a free project on Supabase (or Neon) and open its **Connect** / connection-string dialog.
+2. Copy the **connection string**. Supabase direct: `postgresql://postgres:<password>@db.<ref>.supabase.co:5432/postgres`. For serverless, prefer the **pooled** string (pgBouncer, port 6543) when your provider shows one — the direct string works too.
 3. Set it as `DATABASE_URL` in Vercel env vars.
 4. Set `ADMIN_PASSWORD` to your login password (default `admin123`). The same value must match the
    password you log in with — if you change it in **Settings → Admin Access**, update `ADMIN_PASSWORD` too.
 
 | Variable | Value |
 | --- | --- |
-| `DATABASE_URL` | `postgresql://...-pooler....` (pooled Neon connection string) |
+| `DATABASE_URL` | `postgresql://postgres:<password>@db.<ref>.supabase.co:5432/postgres` (or pooled `:6543`) |
 | `ADMIN_PASSWORD` | your login password (default `admin123`) |
+| `DATABASE_SSL` | optional — set to `false` only if your provider rejects SSL |
 
-The serverless function auto-creates a single `app_state` table (one JSON row). Open **Settings →
-Cloud Sync** to see the status ("connected" / "not set up" / "error") and tap **Sync Now**.
+The serverless function (`pg` / node-postgres) auto-creates a single `app_state` table (one JSON row).
+Open **Settings → Cloud Sync** to see the status ("connected" / "not set up" / "error") and tap **Sync Now**.
 
 > How it works: the app stays offline-first (localStorage). On login it pulls the shared state from
-> Neon and merges (newer record wins by timestamp; deletions propagate via tombstones). Every change
+> Postgres and merges (newer record wins by timestamp; deletions propagate via tombstones). Every change
 > is pushed back (debounced) with a merge so nothing from other devices is lost. Photos are stored as
 > FTP URLs, so they travel with the order data automatically.
 
 ## 💾 Data storage
 
 Order/customer/payment records are stored in the browser's `localStorage` (offline-first). When
-cloud sync is configured, the same records also sync to Neon Postgres so every phone sees the same
+cloud sync is configured, the same records also sync to Postgres so every phone sees the same
 data. Photographs are stored on the FTP server (a URL is saved with the order). Use **Settings →
 Export Backup** for a JSON backup and **Import Backup** to restore/move records.
 
@@ -104,5 +105,5 @@ isn't empty — wipe it anytime from **Settings → Clear All Data**.
 
 Static `index.html` (inline CSS + vanilla JavaScript) + two Vercel Node serverless functions:
 `api/upload.js` (`basic-ftp`) for FTP image storage and `api/state.js`
-(`@neondatabase/serverless`) for cross-device data sync in Neon Postgres. No framework, no build
+(`pg` / node-postgres) for cross-device data sync in Postgres (Supabase/Neon). No framework, no build
 step. Fonts via Google Fonts (Poppins).
