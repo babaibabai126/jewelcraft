@@ -11,7 +11,7 @@ centralized, mobile-friendly system.
 - **Back button works** — the browser/device Back button returns to the previous menu instead of logging you out (login persists).
 - **Customer / Party management** — name, address, phone, type (Customer / Dealer / Shopkeeper); full add / edit / delete + search.
 - **Order management** — one order supports multiple jewellery items; each item has its own photograph, weight and design description.
-- **Photographs → FTP storage** — capture from the phone camera or upload; images are auto-compressed and uploaded to your FTP server via a serverless function (`/api/upload`) and served back from the site itself over HTTPS (`/api/photo`), so photos never break due to mixed content or missing SSL on the FTP host; a local fallback is used if the upload is unavailable.
+- **Photographs → database storage** — capture from the phone camera or upload; images are auto-compressed and stored in the Postgres `photos` table via `/api/upload` (**no FTP server needed**) and served back from the site itself over HTTPS (`/api/photo`), so photos never break due to mixed content or missing SSL. An order is saved only after its photo uploads finish (or time out to a local copy), photos finishing late still attach to the saved order, and legacy local photos are migrated to the server automatically.
 - **Order status** — Pending → In Progress → Ready → Delivered, with one-click updates and status filtering.
 - **Payments (cash + gold)** — record multiple advance payments per order as **Cash** or **Gold**. Gold is entered as **bar or gram** quantity + **22K / 24K** purity; its cash value is auto-calculated from the rates in Settings. Remaining balance is auto-computed.
 - **Gold received tracking** — the Payments menu shows total gold received (grams by purity + value), a "Gold Received" table column, and a Gold Received filter.
@@ -19,19 +19,20 @@ centralized, mobile-friendly system.
 - **Deliveries** — overdue, due-this-week, ready and upcoming, with quick "Mark Delivered".
 - **Printable receipt / job card** — shop header, customer details, items table (with photo thumbnails), payment summary (cash + gold breakdown), notes, signature lines.
 - **Reports** — revenue trend chart, status distribution, top customers, summary stats.
-- **Cross-device cloud sync (optional)** — customers, orders, payments & photos sync across all your phones via Postgres (Supabase/Neon). Offline-first: the app keeps working locally even when sync is off or unreachable.
+- **Cross-device cloud sync (optional)** — customers, orders, payments & photos sync across all your phones via Postgres (Supabase/Neon). Orders saved on one phone appear on the others within ~20 seconds (background polling + immediate push — no reload needed). Offline-first: the app keeps working locally even when sync is off or unreachable.
 - **Data backup** — export / import JSON backup; clear-all-data reset.
 - **Fully responsive** — phone, tablet and desktop; sidebar collapses to a drawer on mobile.
 
 ## 🚀 Deploy to Vercel
 
-The app is a static `index.html` plus three serverless functions: `/api/upload` (FTP photo storage),
-`/api/photo` (serves those photos over HTTPS) and `/api/state` (cross-device data sync via Postgres). No build step.
+The app is a static `index.html` plus three serverless functions: `/api/upload` (photo storage in
+Postgres), `/api/photo` (serves those photos over HTTPS) and `/api/state` (cross-device data sync
+via Postgres). No build step.
 
 1. Push this repository to GitHub.
 2. Go to [vercel.com](https://vercel.com) → **Add New… → Project** → import the repository.
 3. Framework Preset: *Other* (auto-detected). Click **Deploy**.
-4. Add the environment variables below (FTP **and** Cloud Sync) in **Project → Settings → Environment Variables**, then **Redeploy**.
+4. Add the environment variables below (Cloud Sync + photo storage share `DATABASE_URL`) in **Project → Settings → Environment Variables**, then **Redeploy**.
 5. Your app is live at `https://<your-project>.vercel.app`.
 
 ## 🔑 Environment variables
@@ -40,7 +41,19 @@ Set these in Vercel (Project → Settings → Environment Variables). They are r
 none are committed to the repository. Both groups are optional: the app runs fully on localStorage
 if either is missing (just without photos / cross-device sync).
 
-### FTP photo storage (`/api/upload` + `/api/photo`)
+### Photo storage (`/api/upload` + `/api/photo`) — automatic with `DATABASE_URL`
+
+Photos are stored in the same Postgres database (a `photos` table, auto-created) and served from
+the site itself at `/api/photo?n=<file>` (same-origin HTTPS, immutable cache). **No FTP server and
+no extra env vars needed** — as soon as `DATABASE_URL` is set, photo storage is on. Uploads require
+your login password (`X-Admin-Password`, the same `ADMIN_PASSWORD` as cloud sync).
+
+Photos captured while the server is unreachable attach locally and are migrated to the server
+automatically on the next successful sync. See **Settings → Photo Storage** for the live status.
+
+<details><summary>Optional: FTP fallback instead of the database</summary>
+
+Only used when `DATABASE_URL` is **not** set — e.g. on a purely local/FTP deployment:
 
 | Variable | Value |
 | --- | --- |
@@ -50,11 +63,7 @@ if either is missing (just without photos / cross-device sync).
 | `FTP_PORT` | `21` |
 | `FTP_UPLOAD_FOLDER` | `jewelcraft` (a **new** folder — auto-created; does **not** reuse `/nandan-roadlines`) |
 
-Photos are uploaded to the FTP folder and served from the site itself at `/api/photo?n=<file>`
-(same-origin HTTPS). **You do not need the FTP host to serve HTTP/SSL** — Vercel fetches the image
-from FTP and streams it to the browser, so photos can't be blocked as mixed content. See
-**Settings → Photo Storage** for the live status. If the FTP upload fails for any reason, the photo
-is still attached locally, so capturing a photo never breaks.
+</details>
 
 ### Cross-device cloud sync (`/api/state`) — recommended
 
@@ -77,16 +86,17 @@ The serverless function (`pg` / node-postgres) auto-creates a single `app_state`
 Open **Settings → Cloud Sync** to see the status ("connected" / "not set up" / "error") and tap **Sync Now**.
 
 > How it works: the app stays offline-first (localStorage). On login it pulls the shared state from
-> Postgres and merges (newer record wins by timestamp; deletions propagate via tombstones). Every change
-> is pushed back (debounced) with a merge so nothing from other devices is lost. Photos are stored as
-> FTP URLs, so they travel with the order data automatically.
+> Postgres and merges (newer record wins by timestamp; deletions propagate via tombstones), then
+> polls in the background every 20 seconds and on tab focus while immediate pushes land every save.
+> Photos are stored in the database's `photos` table and referenced by a small `/api/photo` URL,
+> so they travel with the order data and never bloat localStorage.
 
 ## 💾 Data storage
 
 Order/customer/payment records are stored in the browser's `localStorage` (offline-first). When
 cloud sync is configured, the same records also sync to Postgres so every phone sees the same
-data. Photographs are stored on the FTP server (a small proxy URL is saved with the order and
-served from the site over HTTPS). Use **Settings →
+data. Photographs are stored in the Postgres `photos` table (a small proxy URL is saved with the
+order and served from the site over HTTPS). Use **Settings →
 Export Backup** for a JSON backup and **Import Backup** to restore/move records.
 
 > Sample/seed data is generated separately on each new device, so on first cross-device sync you may
@@ -107,7 +117,7 @@ isn't empty — wipe it anytime from **Settings → Clear All Data**.
 ## 🛠 Tech
 
 Static `index.html` (inline CSS + vanilla JavaScript) + three Vercel Node serverless functions:
-`api/upload.js` (`basic-ftp`) for FTP image storage, `api/photo.js` (`basic-ftp`) to serve those
-images over same-origin HTTPS, and `api/state.js`
+`api/upload.js` (`pg`, with `basic-ftp` as an optional fallback) for photo storage, `api/photo.js`
+(`pg` / `basic-ftp`) to serve those images over same-origin HTTPS, and `api/state.js`
 (`pg` / node-postgres) for cross-device data sync in Postgres (Supabase/Neon). No framework, no build
 step. Fonts via Google Fonts (Poppins).

@@ -784,9 +784,11 @@ function closeModal(){document.getElementById('modalRoot').innerHTML='';}
 /* ============ CLOUD SYNC (Postgres — Supabase/Neon, optional / offline-first) ============ */
 // Cross-device sync of the whole app state via /api/state (one JSONB row in Postgres).
 // localStorage stays the primary store, so the app works fully offline; this layer
-// reconciles with the server when reachable. Photos are FTP URLs, so they travel
-// with the order data automatically. If DATABASE_URL isn't configured on the server,
-// /api/state returns 503 and sync silently stays off — no breakage.
+// reconciles with the server when reachable. Photos are stored in the same database
+// (photos table) and referenced by a small /api/photo URL, so they travel with the
+// order data and never bloat localStorage. Background polling (every 20s + on tab
+// focus) keeps other phones updated without a reload. If DATABASE_URL isn't
+// configured on the server, /api/state returns 503 and sync silently stays off.
 const Sync={
   status:'idle',          // idle | syncing | ok | error | unconfigured
   detail:'',
@@ -799,9 +801,12 @@ const Sync={
   password(){try{return Store.settings.admin.password||'';}catch(e){return '';}},
 
   // pull server state -> merge (newer-wins by id + tombstones) -> save locally -> re-render -> push merged
-  async pull(){
+  // quiet=true (background poll): no 'syncing' status flicker, and it only saves /
+  // re-renders when the merge actually changed something (no focus/scroll disruption).
+  async pull(quiet){
     if(this._busy){this._dirty=true;return;}
-    this._busy=true;this._dirty=false;this._setStatus('syncing','');
+    this._busy=true;this._dirty=false;
+    if(!quiet)this._setStatus('syncing','');
     try{
       const r=await fetch('/api/state',{method:'GET',headers:{'X-Admin-Password':this.password()}});
       if(r.status===503){this._setStatus('unconfigured','');return;}
@@ -813,10 +818,16 @@ const Sync={
         this.push(true);return;
       }
       const merged=this.mergeStates(Store.data,serverState);
-      this._suppress=true;Store.data=merged;Store.save();this._suppress=false;
-      this._afterDataChange();
+      const mergedJ=JSON.stringify(merged);
+      const localChanged=mergedJ!==JSON.stringify(Store.data);
+      const serverLags=mergedJ!==JSON.stringify(serverState);
+      if(localChanged){
+        this._suppress=true;Store.data=merged;Store.save();this._suppress=false;
+        this._afterDataChange();
+      }
       this.lastSync=Date.now();this._setStatus('ok','');
-      this.push(true); // push the merged union back so the server has everything
+      if(serverLags)this.push(true); // push the merged union back so the server has everything
+      this.migratePhotos(); // move legacy local data: photos to the server (no-op if none)
     }catch(e){console.warn('sync pull failed:',e);this._setStatus('error','network');}
     finally{this._busy=false;if(this._dirty){this._dirty=false;this.push(true);}}
   },
@@ -877,6 +888,50 @@ const Sync={
   },
 
   _serializeLocal(){return {customers:Store.data.customers||[],orders:Store.data.orders||[],deletedIds:Store.data.deletedIds||[],settings:Store.data.settings};},
+
+  // Background polling so orders saved on one phone appear on the others without a
+  // reload: every 20s while the tab is visible, plus immediately on tab focus and
+  // when the network comes back.
+  startPolling(){
+    if(this._pollTimer)return;
+    this._pollTimer=setInterval(()=>{
+      if(document.visibilityState==='visible'&&navigator.onLine!==false)this.pull(true);
+    },20000);
+    document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')this.pull(true);});
+    window.addEventListener('online',()=>this.pull(true));
+  },
+
+  // Legacy repair: photos captured while the server was unreachable are stored as
+  // fat data: URLs inside the state (they can fill localStorage and break sync).
+  // This uploads them to the server and replaces them with tiny /api/photo URLs.
+  // No-op when there are none; stops after the first failure (storage not configured).
+  async migratePhotos(){
+    if(this._migrating)return;
+    const orders=(Store.data&&Store.data.orders)||[];
+    const has=orders.some(o=>(o.items||[]).some(it=>it.photo&&it.photo.indexOf('data:')===0));
+    if(!has)return;
+    this._migrating=true;
+    try{
+      let n=0;
+      outer:
+      for(const o of orders){
+        for(const it of (o.items||[])){
+          if(it.photo&&it.photo.indexOf('data:')===0){
+            try{
+              const url=await uploadPhotoToServer(it.photo);
+              if(url&&url.indexOf('data:')!==0){it.photo=url;n++;}
+              else break outer; // server upload unavailable — retry on a later sync
+            }catch(_){break outer;}
+          }
+        }
+      }
+      if(n){
+        this._suppress=true;Store.save();this._suppress=false;
+        toast('Moved '+n+' local photo'+(n>1?'s':'')+' to the server');
+        this.push(true);
+      }
+    }finally{this._migrating=false;}
+  },
 
   _afterDataChange(){
     try{
@@ -957,6 +1012,7 @@ function renderView(view,arg){
   window.scrollTo(0,0);
 }
 function navigate(view,arg){
+  if(view!=='neworder'&&!confirmLeaveDraft())return;
   const a=arg||null;
   viewStack.push({view,arg:a});
   try{ history.pushState({vi:viewStack.length-1,view,arg:a},''); }catch(e){}
@@ -969,11 +1025,29 @@ function gotoInitial(view,arg){
   try{ history.replaceState({vi:0,view,arg:a},''); }catch(e){}
   renderView(view,a);
 }
+// Leaving an unsaved New Order form (Back button or menu click) would silently
+// discard the draft — ask first, so nothing is lost by accident.
+function draftHasContent(){
+  if(currentView!=='neworder'||!draft)return false;
+  if(draft.customerId||draft.totalAmount)return true;
+  if((draft.payments||[]).length)return true;
+  return (draft.items||[]).some(it=>it.name||it.photo||it.weight||it.designDescription);
+}
+function confirmLeaveDraft(){
+  if(!draftHasContent())return true;
+  return confirm('Leave without saving this order? Unsaved changes will be lost.');
+}
 // Browser / device Back button → previous menu (not logout). At the root menu, Back exits the app
 // (login persists in localStorage, so reopening stays signed in).
 window.addEventListener('popstate',()=>{
   try{ closeModal(); }catch(_){}
   if(viewStack.length>1){
+    const target=viewStack[viewStack.length-2];
+    if(target.view!=='neworder'&&!confirmLeaveDraft()){
+      // user chose to stay: restore the history entry Back just consumed
+      try{ history.pushState({vi:viewStack.length-1,view:currentView,arg:currentArg},''); }catch(_){}
+      return;
+    }
     viewStack.pop();
     const prev=viewStack[viewStack.length-1];
     renderView(prev.view,prev.arg);
@@ -1061,6 +1135,7 @@ function showApp(){
   wireShell();
   gotoInitial('dashboard');
   Sync.pull();
+  Sync.startPolling();
 }
 
 /* ============ INIT ============ */
@@ -1759,16 +1834,30 @@ function capturePhoto(idx,source){
   const input=source==='camera'?document.getElementById('cameraInput'):document.getElementById('fileInput');
   input.value='';input.click();
 }
+const _photoUploads=new Set(); // in-flight photo uploads; saveOrder() waits for these
 function wirePhotoInputs(){
   const handler=(file)=>{
     if(!file||!file.type.startsWith('image/')){toast('Please select an image','error');return;}
     resizeImage(file,async(dataUrl)=>{
       if(!(draft&&draft.items[_photoTargetIdx]))return;
+      // keep the ITEM object (not just draft): the same object lands in Store when the
+      // order is saved, so a photo finishing after "Save" still attaches to the order.
+      const item=draft.items[_photoTargetIdx];
       toast('Uploading photo...','info');
-      const url=await uploadPhotoToServer(dataUrl);
-      draft.items[_photoTargetIdx].photo=url;
-      refreshItems();
-      toast(url===dataUrl?'Photo saved (local — FTP upload skipped)':'Photo uploaded to server');
+      const p=(async()=>{
+        try{
+          const url=await uploadPhotoToServer(dataUrl);
+          item.photo=url;
+          if(draft&&draft.items.indexOf(item)>=0)refreshItems();
+          else{ // order was saved while the upload was in flight — persist the late photo
+            Store.save();
+            try{if(currentView==='orderdetail')renderView(currentView,currentArg);}catch(_){}
+          }
+          toast(url===dataUrl?'Photo saved (local — server upload skipped)':'Photo uploaded');
+        }catch(e){console.warn('photo attach failed:',e);}
+      })();
+      _photoUploads.add(p);
+      p.then(()=>_photoUploads.delete(p),()=>_photoUploads.delete(p));
     });
   };
   document.getElementById('fileInput').addEventListener('change',e=>{if(e.target.files[0])handler(e.target.files[0]);});
@@ -1791,13 +1880,14 @@ function photoSrc(p){
   }
   return p;
 }
-// Upload a compressed image to the FTP server via /api/upload (Vercel serverless).
-// Returns the public URL, or the original dataUrl as a local fallback if anything fails
-// (so photos always attach even when FTP is unreachable).
+// Upload a compressed image via /api/upload (Vercel serverless) — stored in the
+// Postgres database (or FTP as a fallback). Returns the small /api/photo URL, or
+// the original dataUrl as a local fallback if anything fails (so photos always
+// attach even when the server is unreachable; Sync.migratePhotos re-uploads them later).
 async function uploadPhotoToServer(dataUrl){
   try{
     const fn='jc_'+Date.now()+'_'+Math.random().toString(36).slice(2,8);
-    const resp=await fetch('/api/upload',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({filename:fn,dataUrl})});
+    const resp=await fetch('/api/upload',{method:'POST',headers:{'Content-Type':'application/json','X-Admin-Password':Sync.password()},body:JSON.stringify({filename:fn,dataUrl})});
     if(!resp.ok){
       let msg='HTTP '+resp.status;try{const j=await resp.json();if(j&&j.error)msg=j.error;}catch(_){}
       console.warn('photo upload failed ('+msg+') — using local');
@@ -1830,31 +1920,45 @@ function resizeImage(file,cb,maxDim=900,quality=0.72){
   reader.readAsDataURL(file);
 }
 
-function saveOrder(){
-  syncItemsToDraft();syncOrderInfoToDraft();
-  if(!draft.customerId){toast('Please select a customer','error');return;}
-  if(!draft.orderDate){toast('Order date is required','error');return;}
-  if(!draft.totalAmount||draft.totalAmount<=0){toast('Enter the total order amount','error');return;}
-  // clean empty items
-  draft.items=draft.items.filter(it=>it.name||it.weight||it.designDescription||it.photo);
-  if(!draft.items.length){toast('Add at least one jewellery item','error');return;}
-  // drop zero-value payment entries (cash 0 / gold 0 qty)
-  draft.payments=(draft.payments||[]).filter(p=>(+(p.amount)||0)>0);
-  recomputeOrderPayment(draft);
-  // refresh denormalized customer fields
-  const c=Store.findCustomer(draft.customerId);
-  if(c){draft.customerName=c.name;draft.customerPhone=c.phone;draft.customerAddress=c.address;}
-  if(_editOrderId){
-    Store.updateOrder(_editOrderId,draft);
-    toast('Order updated');
-    navigate('orderdetail',_editOrderId);
-  }else{
-    draft.id=uid('ORD');draft.createdAt=Date.now();
-    Store.addOrder(draft);
-    toast('Order saved');
-    const newId=draft.id;_editOrderId=null;draft=null;
-    navigate('orderdetail',newId);
-  }
+let _savingOrder=false;
+async function saveOrder(){
+  if(_savingOrder)return; // prevent double-save while awaiting photo uploads
+  _savingOrder=true;
+  try{
+    // wait for any in-flight photo uploads (max 8s) so photos are included in the save
+    if(_photoUploads.size){
+      toast('Finishing photo upload…','info');
+      await Promise.race([Promise.allSettled(Array.from(_photoUploads)),new Promise(r=>setTimeout(r,8000))]);
+    }
+    syncItemsToDraft();syncOrderInfoToDraft();
+    if(!draft.customerId){toast('Please select a customer','error');return;}
+    if(!draft.orderDate){toast('Order date is required','error');return;}
+    if(!draft.totalAmount||draft.totalAmount<=0){toast('Enter the total order amount','error');return;}
+    // clean empty items
+    draft.items=draft.items.filter(it=>it.name||it.weight||it.designDescription||it.photo);
+    if(!draft.items.length){toast('Add at least one jewellery item','error');return;}
+    // drop zero-value payment entries (cash 0 / gold 0 qty)
+    draft.payments=(draft.payments||[]).filter(p=>(+(p.amount)||0)>0);
+    recomputeOrderPayment(draft);
+    // refresh denormalized customer fields
+    const c=Store.findCustomer(draft.customerId);
+    if(c){draft.customerName=c.name;draft.customerPhone=c.phone;draft.customerAddress=c.address;}
+    if(_editOrderId){
+      const id=_editOrderId;
+      Store.updateOrder(id,draft);
+      toast('Order updated');
+      draft=null;_editOrderId=null;
+      Sync.push(true); // immediate push so other phones see it within their next poll
+      navigate('orderdetail',id);
+    }else{
+      draft.id=uid('ORD');draft.createdAt=Date.now();
+      Store.addOrder(draft);
+      toast('Order saved');
+      const newId=draft.id;_editOrderId=null;draft=null;
+      Sync.push(true); // immediate push so other phones see it within their next poll
+      navigate('orderdetail',newId);
+    }
+  }finally{_savingOrder=false;}
 }
 
 /* ============ ORDER DETAIL ============ */
@@ -2240,8 +2344,8 @@ function renderSettings(){
     </div>
 
     <div class="card">
-      <div class="card-title">Photo Storage (FTP)</div>
-      <div class="hint" style="margin:-6px 0 12px;color:var(--gray)">Jewellery photos are uploaded to your FTP server and served from this site over HTTPS. Enable by setting <b>FTP_HOST</b>, <b>FTP_USER</b>, <b>FTP_PASS</b> env vars in Vercel (optional: <b>FTP_PORT</b>, <b>FTP_UPLOAD_FOLDER</b>).</div>
+      <div class="card-title">Photo Storage</div>
+      <div class="hint" style="margin:-6px 0 12px;color:var(--gray)">Jewellery photos are stored in your database (with your orders) and served from this site over HTTPS — enabled automatically when <b>DATABASE_URL</b> is set, no FTP server needed. FTP (<b>FTP_HOST</b>, <b>FTP_USER</b>, <b>FTP_PASS</b>) is an optional fallback.</div>
       <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center">
         <div id="photoStorageStatus" style="font-weight:600;font-size:14px">Photo storage: checking…</div>
         <button class="btn btn-outline btn-sm" onclick="checkPhotoStorage()">${ICONS.camera}<span>Check Again</span></button>
@@ -2277,7 +2381,10 @@ async function checkPhotoStorage(){
     const r=await fetch('/api/photo');
     const j=await r.json();
     if(!j||!j.configured){el.textContent='Photo storage: not set up';el.style.color='#d97706';return;}
-    if(j.connected){el.textContent='Photo storage: connected ('+(j.folder||'jewelcraft')+' folder)';el.style.color='var(--green-dark)';return;}
+    if(j.connected){
+      const where=j.mode==='ftp'?('FTP '+(j.folder||'jewelcraft')+' folder'):'database';
+      el.textContent='Photo storage: connected ('+where+')';el.style.color='var(--green-dark)';return;
+    }
     el.textContent='Photo storage: error'+(j.error?' — '+j.error:'');el.style.color='var(--accent-red)';
   }catch(e){el.textContent='Photo storage: unreachable';el.style.color='var(--accent-red)';}
 }

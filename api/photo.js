@@ -1,25 +1,43 @@
-// Vercel serverless function: photo proxy — serves images stored on the FTP
-// server from the app's own origin over HTTPS. This is what makes photos show
-// reliably: the app runs on https://, so a direct http:// FTP-host image URL is
-// blocked by the browser as mixed content (and many FTP hosts have no valid SSL
-// at all). Going through this proxy avoids both problems.
+// Vercel serverless function: photo proxy — serves stored images from the app's
+// own origin over HTTPS. This is what makes photos show reliably: the app runs on
+// https://, so a direct http:// FTP-host image URL is blocked by the browser as
+// mixed content (and many FTP hosts have no valid SSL at all). Going through this
+// proxy avoids both problems.
 //
-//   GET /api/photo?n=<filename>   -> the image bytes (Cache-Control: immutable)
+// Lookup order for GET /api/photo?n=<filename>:
+//   1. Postgres `photos` table (DATABASE_URL) — the default storage since photos
+//      moved into the database (no FTP server needed).
+//   2. FTP upload folder (only when FTP env vars are set) — keeps photos that were
+//      uploaded to FTP earlier still visible.
+//
 //   GET /api/photo                -> JSON storage status for the Settings card:
-//                                    { configured, connected, folder, error? }
+//                                    { configured, connected, mode: 'db'|'ftp', folder?, error? }
 //
-// Files live in FTP_UPLOAD_FOLDER (default "jewelcraft"). Filenames are
-// unguessable (jc_<timestamp>_<random>) and "n" is strictly sanitized, so only
-// photos uploaded by the app can be fetched.
-//
-// Requires the same env vars as /api/upload: FTP_HOST, FTP_USER, FTP_PASS
-// (optional: FTP_PORT, FTP_UPLOAD_FOLDER). If they are missing, image requests
-// return 503 and the status probe reports configured:false.
+// "n" is strictly sanitized, so only files the app itself uploaded can be fetched.
+// Requires the same env vars as /api/upload: DATABASE_URL (preferred) or
+// FTP_HOST/FTP_USER/FTP_PASS (optional: FTP_PORT, FTP_UPLOAD_FOLDER).
 
 const ftp = require("basic-ftp");
 const stream = require("stream");
+const { Pool } = require("pg");
 
 const MIME = { jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", gif: "image/gif" };
+
+let pool;
+function getPool() {
+  if (!pool) {
+    const opts = {
+      connectionString: process.env.DATABASE_URL,
+      max: 3,
+      idleTimeoutMillis: 20000,
+      connectionTimeoutMillis: 8000,
+    };
+    if (process.env.DATABASE_SSL !== "false") opts.ssl = { rejectUnauthorized: false };
+    pool = new Pool(opts);
+    pool.on("error", (err) => { console.error("pg pool error:", err.message); });
+  }
+  return pool;
+}
 
 function sanitizeName(n) {
   if (typeof n !== "string" || !n.length || n.length > 100) return null;
@@ -42,6 +60,41 @@ function ftpConfig() {
   };
 }
 
+// Returns {buf, mime} for the stored photo, or null when not in the database.
+async function fetchFromDb(name) {
+  const p = getPool();
+  const { rows } = await p.query("SELECT data, mime FROM photos WHERE name = $1", [name]);
+  if (!rows.length) return null;
+  const buf = Buffer.from(rows[0].data, "base64");
+  return { buf, mime: rows[0].mime || "image/jpeg" };
+}
+
+// Returns the image Buffer, or null when the file is not on the FTP server.
+async function fetchFromFtp(name, cfg) {
+  const client = new ftp.Client(15000);
+  try {
+    await client.access({ host: cfg.host, port: cfg.port, user: cfg.user, password: cfg.password, secure: false });
+    await client.ensureDir(cfg.folder);
+    const chunks = [];
+    const ws = new stream.Writable({ write(chunk, enc, cb) { chunks.push(chunk); cb(); } });
+    await client.downloadTo(ws, name);
+    return Buffer.concat(chunks);
+  } catch (e) {
+    const msg = (e && e.message) || "";
+    if (/^550/.test(msg) || /no such|not found/i.test(msg)) return null; // file missing
+    throw e; // connection-level failure
+  } finally {
+    client.close();
+  }
+}
+
+function serveImage(res, buf, mime) {
+  res.setHeader("Content-Type", mime);
+  // Filenames are unique per upload — safe to cache forever.
+  res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+  res.status(200).end(buf);
+}
+
 module.exports = async (req, res) => {
   if (req.method !== "GET") {
     res.status(405).json({ error: "Method not allowed — use GET" });
@@ -54,24 +107,34 @@ module.exports = async (req, res) => {
     n = u.searchParams.get("n");
   } catch (_) { /* fall through: n stays null -> status probe */ }
 
-  const cfg = ftpConfig();
+  const hasDb = !!process.env.DATABASE_URL;
+  const cfg = hasDb ? null : ftpConfig(); // FTP is only a fallback when DB is off
 
   // Status probe (Settings -> Photo Storage): no filename given.
   if (!n) {
-    if (!cfg) {
-      res.status(200).json({ configured: false, connected: false, message: "FTP env vars not set (FTP_HOST, FTP_USER, FTP_PASS)" });
+    if (hasDb) {
+      try {
+        await getPool().query("SELECT 1");
+        res.status(200).json({ configured: true, connected: true, mode: "db" });
+      } catch (e) {
+        res.status(200).json({ configured: true, connected: false, mode: "db", error: (e && e.message) || "unknown" });
+      }
       return;
     }
-    const client = new ftp.Client(15000);
-    try {
-      await client.access({ host: cfg.host, port: cfg.port, user: cfg.user, password: cfg.password, secure: false });
-      await client.ensureDir(cfg.folder);
-      res.status(200).json({ configured: true, connected: true, folder: cfg.folder });
-    } catch (e) {
-      res.status(200).json({ configured: true, connected: false, folder: cfg.folder, error: (e && e.message) || "unknown" });
-    } finally {
-      client.close();
+    if (cfg) {
+      const client = new ftp.Client(15000);
+      try {
+        await client.access({ host: cfg.host, port: cfg.port, user: cfg.user, password: cfg.password, secure: false });
+        await client.ensureDir(cfg.folder);
+        res.status(200).json({ configured: true, connected: true, mode: "ftp", folder: cfg.folder });
+      } catch (e) {
+        res.status(200).json({ configured: true, connected: false, mode: "ftp", folder: cfg.folder, error: (e && e.message) || "unknown" });
+      } finally {
+        client.close();
+      }
+      return;
     }
+    res.status(200).json({ configured: false, connected: false, message: "No photo storage — set DATABASE_URL (or FTP env vars) in Vercel." });
     return;
   }
 
@@ -81,41 +144,58 @@ module.exports = async (req, res) => {
     res.status(400).json({ error: "Invalid filename" });
     return;
   }
-  if (!cfg) {
-    res.status(503).json({ error: "not-configured", message: "FTP env vars not set (FTP_HOST, FTP_USER, FTP_PASS)" });
+  const ext = (name.split(".").pop() || "").toLowerCase();
+  const mimeFromExt = MIME[ext] || "application/octet-stream";
+
+  if (!hasDb && !cfg) {
+    res.status(503).json({ error: "not-configured", message: "No photo storage — set DATABASE_URL (or FTP env vars) in Vercel." });
     return;
   }
 
-  const client = new ftp.Client(15000);
+  if (hasDb) {
+    let row = null;
+    try {
+      row = await fetchFromDb(name);
+    } catch (e) {
+      // DB unreachable: fall through to FTP if configured, else report the DB error
+      const fcfg = ftpConfig();
+      if (fcfg) {
+        try {
+          const buf = await fetchFromFtp(name, fcfg);
+          if (buf) { serveImage(res, buf, mimeFromExt); return; }
+        } catch (_) { /* fall through */ }
+      }
+      res.status(500).json({ error: "db", message: (e && e.message) || "unknown" });
+      return;
+    }
+    if (row && row.buf && row.buf.length) {
+      if (row.buf.length > 4 * 1024 * 1024) { res.status(500).json({ error: "Image too large to serve (>4MB)" }); return; }
+      serveImage(res, row.buf, row.mime);
+      return;
+    }
+    // not in the DB — legacy photo on FTP? (only if FTP is also configured)
+    const fcfg = ftpConfig();
+    if (fcfg) {
+      try {
+        const buf = await fetchFromFtp(name, fcfg);
+        if (buf) { serveImage(res, buf, mimeFromExt); return; }
+        res.status(404).json({ error: "not-found", name });
+      } catch (e) {
+        res.status(500).json({ error: "ftp", message: (e && e.message) || "unknown" });
+      }
+      return;
+    }
+    res.status(404).json({ error: "not-found", name });
+    return;
+  }
+
+  // FTP-only mode (no DATABASE_URL)
   try {
-    await client.access({ host: cfg.host, port: cfg.port, user: cfg.user, password: cfg.password, secure: false });
-    await client.ensureDir(cfg.folder);
-    const chunks = [];
-    const ws = new stream.Writable({
-      write(chunk, enc, cb) { chunks.push(chunk); cb(); },
-    });
-    await client.downloadTo(ws, name);
-    const buf = Buffer.concat(chunks);
-    if (!buf.length) {
-      res.status(404).json({ error: "not-found", name });
-      return;
-    }
-    if (buf.length > 4 * 1024 * 1024) {
-      res.status(500).json({ error: "Image too large to serve (>4MB)" });
-      return;
-    }
-    const ext = (name.split(".").pop() || "").toLowerCase();
-    res.setHeader("Content-Type", MIME[ext] || "application/octet-stream");
-    // Filenames are unique per upload — safe to cache forever.
-    res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
-    res.status(200).end(buf);
+    const buf = await fetchFromFtp(name, cfg);
+    if (!buf || !buf.length) { res.status(404).json({ error: "not-found", name }); return; }
+    if (buf.length > 4 * 1024 * 1024) { res.status(500).json({ error: "Image too large to serve (>4MB)" }); return; }
+    serveImage(res, buf, mimeFromExt);
   } catch (e) {
-    const msg = (e && e.message) || "unknown";
-    // 550 = file not found; other messages usually mean the connection failed.
-    const notFound = /^550/.test(msg) || /no such|not found/i.test(msg);
-    if (notFound) res.status(404).json({ error: "not-found", name });
-    else res.status(500).json({ error: "ftp", message: msg });
-  } finally {
-    client.close();
+    res.status(500).json({ error: "ftp", message: (e && e.message) || "unknown" });
   }
 };

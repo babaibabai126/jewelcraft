@@ -1,18 +1,47 @@
 // Vercel serverless function: receives a compressed image (JSON {filename, dataUrl})
-// and uploads it to the FTP server inside a NEW folder ("jewelcraft" by default),
-// then returns the public URL. Credentials come from environment variables ONLY —
-// nothing is hardcoded, so this file is safe to commit.
+// and stores it, then returns the URL the app displays.
 //
-// Required env vars (set in Vercel → Project → Settings → Environment Variables):
-//   FTP_HOST, FTP_USER, FTP_PASS, FTP_PORT
-//   FTP_UPLOAD_FOLDER  (default "jewelcraft" — created automatically, NOT /nandan-roadlines)
+// Storage priority:
+//   1. Postgres (DATABASE_URL) — a `photos` table (name, mime, data base64). No FTP
+//      server needed: photos live in the same database as the app state.
+//   2. FTP (FTP_HOST / FTP_USER / FTP_PASS) — only used when DATABASE_URL is not set.
 //
-// The returned URL is the same-origin /api/photo proxy (NOT a direct FTP-host URL),
-// so photos always load over HTTPS — no mixed-content blocking, and no dependency
-// on the FTP host serving HTTP(S) itself.
+// In both cases the returned URL is the same-origin /api/photo proxy, so photos
+// always load over HTTPS — no mixed-content blocking, and no dependency on the
+// FTP host serving HTTP(S) itself.
+//
+// Auth: POST requires the X-Admin-Password header (same as /api/state).
+// If neither storage is configured, returns 503 and the frontend falls back to
+// attaching the photo as a local data: URL (it still travels with cloud sync).
 
 const ftp = require("basic-ftp");
 const stream = require("stream");
+const { Pool } = require("pg");
+
+const PHOTOS_TABLE_SQL =
+  "CREATE TABLE IF NOT EXISTS photos (name TEXT PRIMARY KEY, mime TEXT, data TEXT, bytes INT, updated_at TIMESTAMPTZ DEFAULT now())";
+
+let pool;
+function getPool() {
+  if (!pool) {
+    const opts = {
+      connectionString: process.env.DATABASE_URL,
+      max: 3,
+      idleTimeoutMillis: 20000,
+      connectionTimeoutMillis: 8000,
+    };
+    if (process.env.DATABASE_SSL !== "false") opts.ssl = { rejectUnauthorized: false };
+    pool = new Pool(opts);
+    pool.on("error", (err) => { console.error("pg pool error:", err.message); });
+  }
+  return pool;
+}
+
+function authorized(req) {
+  const pw = req.headers["x-admin-password"] || "";
+  const expected = process.env.ADMIN_PASSWORD || "admin123";
+  return pw === expected;
+}
 
 async function readBody(req) {
   let body = "";
@@ -23,9 +52,47 @@ async function readBody(req) {
   return body;
 }
 
+async function storeInDb(buf, mime, name) {
+  const p = getPool();
+  await p.query(PHOTOS_TABLE_SQL);
+  await p.query(
+    "INSERT INTO photos (name, mime, data, bytes, updated_at) VALUES ($1, $2, $3, $4, now()) " +
+      "ON CONFLICT (name) DO UPDATE SET mime = EXCLUDED.mime, data = EXCLUDED.data, bytes = EXCLUDED.bytes, updated_at = now()",
+    [name, mime, buf.toString("base64"), buf.length]
+  );
+}
+
+async function storeOnFtp(buf, name) {
+  const host = process.env.FTP_HOST;
+  const user = process.env.FTP_USER;
+  const pass = process.env.FTP_PASS;
+  if (!host || !user || !pass) return null;
+  const port = parseInt(process.env.FTP_PORT || "21", 10);
+  const folder = (process.env.FTP_UPLOAD_FOLDER || "jewelcraft").replace(/^\/+/, "");
+  const client = new ftp.Client(30000);
+  try {
+    await client.access({ host, port, user, password: pass, secure: false });
+    // create the folder if it doesn't exist (does not reuse /nandan-roadlines)
+    await client.ensureDir(folder);
+    await client.uploadFrom(stream.Readable.from(buf), name);
+    return folder;
+  } finally {
+    client.close();
+  }
+}
+
 module.exports = async (req, res) => {
+  res.setHeader("Access-Control-Allow-Origin", "*");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type, X-Admin-Password");
+  res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
+  if (req.method === "OPTIONS") { res.status(204).end(); return; }
+
   if (req.method !== "POST") {
     res.status(405).json({ error: "Method not allowed — use POST" });
+    return;
+  }
+  if (!authorized(req)) {
+    res.status(401).json({ error: "unauthorized" });
     return;
   }
 
@@ -61,33 +128,34 @@ module.exports = async (req, res) => {
   if (name.length > 80) name = name.slice(-80);
   if (!name.endsWith("." + ext)) name = name + "." + ext;
 
-  const host = process.env.FTP_HOST;
-  const user = process.env.FTP_USER;
-  const pass = process.env.FTP_PASS;
-  const port = parseInt(process.env.FTP_PORT || "21", 10);
-  const folder = (process.env.FTP_UPLOAD_FOLDER || "jewelcraft").replace(/^\/+/, "");
+  // Same-origin HTTPS proxy URL — see api/photo.js. Never a direct http:// FTP-host
+  // URL (the browser blocks those as mixed content on an HTTPS site).
+  const url = "/api/photo?n=" + encodeURIComponent(name);
 
-  if (!host || !user || !pass) {
-    res.status(500).json({
-      error: "FTP credentials are not configured on the server. Set FTP_HOST, FTP_USER, FTP_PASS (and optionally FTP_PORT, FTP_UPLOAD_FOLDER) in Vercel env vars.",
-    });
+  if (process.env.DATABASE_URL) {
+    try {
+      await storeInDb(buf, mime, name);
+      res.status(200).json({ url, storage: "db", name, bytes: buf.length });
+    } catch (e) {
+      res.status(500).json({ error: "Photo database store failed: " + ((e && e.message) || "unknown") });
+    }
     return;
   }
 
-  const client = new ftp.Client(30000);
-  client.ftp.verbose = false;
+  // FTP fallback (only when DATABASE_URL is absent)
+  let folder;
   try {
-    await client.access({ host, port, user, password: pass, secure: false });
-    // create the NEW folder if it doesn't exist (does not reuse /nandan-roadlines)
-    await client.ensureDir(folder);
-    await client.uploadFrom(stream.Readable.from(buf), name);
-    // Same-origin HTTPS proxy URL — see api/photo.js. Never a direct http:// FTP-host
-    // URL (the browser blocks those as mixed content on an HTTPS site).
-    const url = "/api/photo?n=" + encodeURIComponent(name);
-    res.status(200).json({ url, folder, name, bytes: buf.length });
+    folder = await storeOnFtp(buf, name);
   } catch (e) {
     res.status(500).json({ error: "FTP upload failed: " + ((e && e.message) || "unknown error") });
-  } finally {
-    client.close();
+    return;
   }
+  if (folder === null) {
+    res.status(503).json({
+      error: "not-configured",
+      message: "No photo storage configured — set DATABASE_URL (recommended) or FTP_HOST/FTP_USER/FTP_PASS in Vercel env vars.",
+    });
+    return;
+  }
+  res.status(200).json({ url, storage: "ftp", folder, name, bytes: buf.length });
 };
