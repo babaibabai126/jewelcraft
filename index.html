@@ -621,7 +621,7 @@ const Store = {
       const raw=localStorage.getItem(this.KEY);
       if(raw){this.data=JSON.parse(raw);this.migrate();return;}
     }catch(e){console.warn('DB load failed',e);}
-    this.data={customers:[],orders:[],settings:{
+    this.data={customers:[],orders:[],deletedIds:[],settings:{
       shopName:'JewelCraft',
       shopAddress:'',
       shopPhone:'',
@@ -644,6 +644,7 @@ const Store = {
     if(s.barWeight==null)s.barWeight=10;
     if(s.currencySymbol==null)s.currencySymbol='₹';
     if(!s.admin)s.admin={username:'admin',password:'admin123'};
+    if(!Array.isArray(this.data.deletedIds))this.data.deletedIds=[];
     let changed=false;
     (this.data.orders||[]).forEach(o=>{
       if(!o.payments){
@@ -657,21 +658,23 @@ const Store = {
     });
     if(changed)this.save();
   },
-  save(){try{localStorage.setItem(this.KEY,JSON.stringify(this.data));}catch(e){toast('Storage full — please delete old records','error');}},
+  save(){try{localStorage.setItem(this.KEY,JSON.stringify(this.data));}catch(e){toast('Storage full — please delete old records','error');return;}if(!Sync._suppress)Sync.push();},
   get customers(){return this.data.customers;},
   get orders(){return this.data.orders;},
   get settings(){return this.data.settings;},
-  addCustomer(c){this.data.customers.push(c);this.save();},
-  updateCustomer(id,patch){const c=this.findCustomer(id);if(c){Object.assign(c,patch);this.save();}},
+  addCustomer(c){c.updatedAt=Date.now();if(!c.createdAt)c.createdAt=Date.now();this.data.customers.push(c);this.save();},
+  updateCustomer(id,patch){const c=this.findCustomer(id);if(c){patch.updatedAt=Date.now();Object.assign(c,patch);this.save();}},
   deleteCustomer(id){
+    if(!Array.isArray(this.data.deletedIds))this.data.deletedIds=[];
+    this.data.deletedIds.push(id);
     this.data.customers=this.data.customers.filter(c=>c.id!==id);
     // detach orders' customerId? keep orders but mark customer removed
     this.save();
   },
   findCustomer(id){return this.data.customers.find(c=>c.id===id);},
-  addOrder(o){this.data.orders.unshift(o);this.save();},
-  updateOrder(id,patch){const o=this.findOrder(id);if(o){Object.assign(o,patch);this.save();}},
-  deleteOrder(id){this.data.orders=this.data.orders.filter(o=>o.id!==id);this.save();},
+  addOrder(o){o.updatedAt=Date.now();if(!o.createdAt)o.createdAt=Date.now();this.data.orders.unshift(o);this.save();},
+  updateOrder(id,patch){const o=this.findOrder(id);if(o){patch.updatedAt=Date.now();Object.assign(o,patch);this.save();}},
+  deleteOrder(id){if(!Array.isArray(this.data.deletedIds))this.data.deletedIds=[];this.data.deletedIds.push(id);this.data.orders=this.data.orders.filter(o=>o.id!==id);this.save();},
   findOrder(id){return this.data.orders.find(o=>o.id===id);},
   seed(){
     // Seed realistic sample data so the UI looks alive on first run (deletable from Settings).
@@ -777,6 +780,125 @@ function openModal({title,body,footer,size=''}){
   ov.addEventListener('click',e=>{if(e.target===ov)closeModal();});
 }
 function closeModal(){document.getElementById('modalRoot').innerHTML='';}
+
+/* ============ CLOUD SYNC (Neon Postgres, optional / offline-first) ============ */
+// Cross-device sync of the whole app state via /api/state (one JSONB row in Neon).
+// localStorage stays the primary store, so the app works fully offline; this layer
+// reconciles with the server when reachable. Photos are FTP URLs, so they travel
+// with the order data automatically. If DATABASE_URL isn't configured on the server,
+// /api/state returns 503 and sync silently stays off — no breakage.
+const Sync={
+  status:'idle',          // idle | syncing | ok | error | unconfigured
+  detail:'',
+  lastSync:null,
+  pushTimer:null,
+  _busy:false,
+  _dirty:false,
+  _suppress:false,        // when Sync itself calls Store.save(), don't re-trigger push
+
+  password(){try{return Store.settings.admin.password||'';}catch(e){return '';}},
+
+  // pull server state -> merge (newer-wins by id + tombstones) -> save locally -> re-render -> push merged
+  async pull(){
+    if(this._busy){this._dirty=true;return;}
+    this._busy=true;this._dirty=false;this._setStatus('syncing','');
+    try{
+      const r=await fetch('/api/state',{method:'GET',headers:{'X-Admin-Password':this.password()}});
+      if(r.status===503){this._setStatus('unconfigured','');return;}
+      if(r.status===401){this._setStatus('error','wrong password — set ADMIN_PASSWORD env to match your login');return;}
+      if(!r.ok){this._setStatus('error','HTTP '+r.status);return;}
+      const j=await r.json();
+      const serverState=j&&j.data;
+      if(!serverState){ // server empty -> push local up
+        this.push(true);return;
+      }
+      const merged=this.mergeStates(Store.data,serverState);
+      this._suppress=true;Store.data=merged;Store.save();this._suppress=false;
+      this._afterDataChange();
+      this.lastSync=Date.now();this._setStatus('ok','');
+      this.push(true); // push the merged union back so the server has everything
+    }catch(e){console.warn('sync pull failed:',e);this._setStatus('error','network');}
+    finally{this._busy=false;if(this._dirty){this._dirty=false;this.push(true);}}
+  },
+
+  // debounced push: GET server -> merge -> save locally -> PUT merged (reduces cross-device data loss)
+  push(immediate){
+    if(!Store.data)return;
+    if(this._busy){this._dirty=true;return;}
+    clearTimeout(this.pushTimer);
+    const run=async()=>{
+      this._busy=true;this._dirty=false;this._setStatus('syncing','');
+      try{
+        let serverState=null;
+        try{
+          const g=await fetch('/api/state',{method:'GET',headers:{'X-Admin-Password':this.password()}});
+          if(g.status===503){this._setStatus('unconfigured','');return;}
+          if(g.ok){const j=await g.json();serverState=j&&j.data;}
+        }catch(e){}
+        const merged=serverState?this.mergeStates(Store.data,serverState):this._serializeLocal();
+        this._suppress=true;Store.data=merged;Store.save();this._suppress=false;
+        const p=await fetch('/api/state',{method:'PUT',headers:{'X-Admin-Password':this.password(),'Content-Type':'application/json'},body:JSON.stringify({data:merged})});
+        if(p.status===503){this._setStatus('unconfigured','');return;}
+        if(p.status===401){this._setStatus('error','wrong password — set ADMIN_PASSWORD env to match your login');return;}
+        if(!p.ok){this._setStatus('error','HTTP '+p.status);return;}
+        this.lastSync=Date.now();this._setStatus('ok','');
+        this._afterDataChange();
+      }catch(e){console.warn('sync push failed:',e);this._setStatus('error','network');}
+      finally{this._busy=false;if(this._dirty){this._dirty=false;this.push(true);}}
+    };
+    if(immediate)run();else this.pushTimer=setTimeout(run,1500);
+  },
+
+  // union of local + server by id; per-record newer-wins (updatedAt/createdAt); tombstones remove deleted
+  mergeStates(local,server){
+    const L=local||{customers:[],orders:[],deletedIds:[]};
+    const S=server||{customers:[],orders:[],deletedIds:[]};
+    const tomb=new Set([...(L.deletedIds||[]),...(S.deletedIds||[])]);
+    const ts=x=>(x&&(x.updatedAt||x.createdAt))||0;
+    const mergeArr=(la,sa)=>{
+      const map=new Map();
+      const consider=x=>{if(!x||!x.id)return;const ex=map.get(x.id);if(!ex||ts(x)>=ts(ex))map.set(x.id,x);};
+      (sa||[]).forEach(consider);
+      (la||[]).forEach(consider);
+      return Array.from(map.values()).filter(x=>!tomb.has(x.id));
+    };
+    const sS=S.settings||{},lS=L.settings||{};
+    const settings=Object.assign({},lS,{
+      shopName:sS.shopName||lS.shopName,
+      shopAddress:sS.shopAddress||lS.shopAddress,
+      shopPhone:sS.shopPhone||lS.shopPhone,
+      currencySymbol:sS.currencySymbol||lS.currencySymbol,
+      goldRate24k:sS.goldRate24k!=null?sS.goldRate24k:lS.goldRate24k,
+      goldRate22k:sS.goldRate22k!=null?sS.goldRate22k:lS.goldRate22k,
+      barWeight:sS.barWeight!=null?sS.barWeight:lS.barWeight,
+      admin:lS.admin // never overwrite local admin creds from the server
+    });
+    return {customers:mergeArr(L.customers,S.customers),orders:mergeArr(L.orders,S.orders),deletedIds:Array.from(tomb),settings:settings};
+  },
+
+  _serializeLocal(){return {customers:Store.data.customers||[],orders:Store.data.orders||[],deletedIds:Store.data.deletedIds||[],settings:Store.data.settings};},
+
+  _afterDataChange(){
+    try{
+      if(currentView==='neworder')return;                                 // don't disrupt an active edit
+      if(document.getElementById('modalRoot').innerHTML.trim())return;    // don't disrupt an open modal
+      if(currentView)renderView(currentView,currentArg);
+    }catch(e){}
+    this._renderStatus();
+  },
+  _setStatus(st,detail){this.status=st;this.detail=detail||'';this._renderStatus();},
+  _renderStatus(){
+    const el=document.getElementById('syncStatus');
+    if(!el)return;
+    const map={idle:'Cloud sync: off',syncing:'Cloud sync: working…',ok:'Cloud sync: connected',error:'Cloud sync: error',unconfigured:'Cloud sync: not set up'};
+    let txt=map[this.status]||this.status;
+    if(this.status==='error'&&this.detail)txt+=' ('+this.detail+')';
+    if(this.status==='ok'&&this.lastSync)txt+=' · '+new Date(this.lastSync).toLocaleTimeString();
+    el.textContent=txt;
+    el.style.color=this.status==='ok'?'var(--green-dark)':this.status==='error'?'var(--accent-red)':this.status==='syncing'?'var(--accent)':'var(--gray)';
+  },
+  async now(){return this.pull();}
+};
 
 /* ============ AUTH ============ */
 const Auth={
@@ -938,6 +1060,7 @@ function showApp(){
   document.getElementById('userAvatar').textContent=(Store.settings.shopName||'A').charAt(0).toUpperCase();
   wireShell();
   gotoInitial('dashboard');
+  Sync.pull();
 }
 
 /* ============ INIT ============ */
@@ -2090,6 +2213,16 @@ function renderSettings(){
     </div>
 
     <div class="card">
+      <div class="card-title">Cloud Sync (cross-device)</div>
+      <div class="hint" style="margin:-6px 0 12px;color:var(--gray)">Sync customers, orders, payments &amp; photos across all phones. Enable by setting <b>DATABASE_URL</b> + <b>ADMIN_PASSWORD</b> env vars in Vercel. Offline-first: the app keeps working locally even when sync is off.</div>
+      <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-bottom:10px">
+        <div id="syncStatus" style="font-weight:600;font-size:14px">Cloud sync: …</div>
+        <button class="btn btn-outline btn-sm" onclick="Sync.now();toast('Syncing…')">${ICONS.upload}<span>Sync Now</span></button>
+      </div>
+      <div style="font-size:12px;color:var(--gray-2)">Your login password is the sync key. If you change it in Admin Access above, also set the same value as <b>ADMIN_PASSWORD</b> in Vercel so sync keeps working.</div>
+    </div>
+
+    <div class="card">
       <div class="card-title">Data Management</div>
       <div class="hint" style="margin-bottom:14px">Your data is stored locally in this browser. Export regularly to keep a backup. Use the same browser/account to access records across sessions.</div>
       <div style="display:flex;gap:10px;flex-wrap:wrap">
@@ -2114,6 +2247,7 @@ function renderSettings(){
 function wireSettings(){
   const ii=document.getElementById('importInput');
   if(ii)ii.addEventListener('change',e=>{if(e.target.files[0])importData(e.target.files[0]);});
+  Sync._renderStatus();
 }
 function saveSettings(){
   Store.settings.shopName=document.getElementById('set_shopName').value.trim()||'JewelCraft';
@@ -2164,7 +2298,12 @@ function importData(file){
       const d=JSON.parse(e.target.result);
       if(!d.customers||!d.orders)throw new Error('Invalid file');
       if(!confirm('Importing will replace all current data. Continue?'))return;
-      Store.data=d;Store.migrate();Store.save();
+      Store.data=d;Store.migrate();
+      // mark imported records as newest so a restore wins the sync merge over the server
+      (Store.data.customers||[]).forEach(c=>{c.updatedAt=Date.now();});
+      (Store.data.orders||[]).forEach(o=>{o.updatedAt=Date.now();});
+      if(!Array.isArray(Store.data.deletedIds))Store.data.deletedIds=[];
+      Store.save();
       toast('Data imported');navigate('dashboard');
     }catch(err){toast('Invalid backup file','error');}
   };
@@ -2172,9 +2311,11 @@ function importData(file){
 }
 function clearAllData(){
   if(!confirm('Delete ALL customers, orders and settings? This cannot be undone.'))return;
-  if(!confirm('Are you absolutely sure? Type-confirm: this will wipe everything.'))return;
-  localStorage.removeItem(Store.KEY);
-  Store.data=null;Store.load();
+  if(!confirm('Are you absolutely sure? This wipes everything on this device AND syncs the deletion to all devices.'))return;
+  // tombstone every existing id so the clear propagates to other devices via sync; keep settings
+  const ids=[...(Store.data.customers||[]).map(c=>c.id),...(Store.data.orders||[]).map(o=>o.id)];
+  Store.data={customers:[],orders:[],deletedIds:ids,settings:Store.data.settings};
+  Store.save();
   toast('All data cleared');navigate('dashboard');
 }
 

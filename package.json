@@ -4,6 +4,7 @@
   "private": true,
   "description": "JewelCraft - Jewellery Job Work & Order Record Management System (static site + FTP upload function)",
   "dependencies": {
+    "@neondatabase/serverless": "^1.2.2",
     "basic-ftp": "^5.0.5"
   }
 }
