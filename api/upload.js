@@ -45,10 +45,24 @@ function authorized(req) {
 
 // Supabase direct host (db.<ref>.supabase.co) is IPv6-only — unreachable from
 // Vercel's IPv4-only serverless. Append the exact fix to the error message.
+// Same for the two classic pooler-auth mistakes: plain "postgres" username
+// (hand-edited host) and a literal [YOUR-PASSWORD] placeholder.
 function dbHint(msg) {
   const url = process.env.DATABASE_URL || "";
-  if (/ENOTFOUND|EAI_AGAIN|ECONNREFUSED/.test(msg || "") && /db\.[a-z0-9-]+\.supabase\.co/i.test(url)) {
+  const m = msg || "";
+  if (/ENOTFOUND|EAI_AGAIN|ECONNREFUSED/.test(m) && /db\.[a-z0-9-]+\.supabase\.co/i.test(url)) {
     return " — DATABASE_URL uses the IPv6-only direct host, which Vercel cannot reach. In Supabase → Connect, copy the POOLER connection string (aws-0-<region>.pooler.supabase.com) and set it as DATABASE_URL, then Redeploy.";
+  }
+  if (/password authentication failed/i.test(m)) {
+    const um = /user "([^"]*)"/.exec(m);
+    const user = um ? um[1] : "";
+    if (/\[YOUR-PASSWORD\]/i.test(url)) {
+      return " — DATABASE_URL still contains the [YOUR-PASSWORD] placeholder. Replace it with your real Supabase database password, save, and Redeploy.";
+    }
+    if (/pooler\.supabase\.com/i.test(url) && user === "postgres") {
+      return " — the Supabase POOLER username must be postgres.<project-ref>, not plain postgres. Copy the COMPLETE Transaction pooler string from Supabase → Connect (the postgres.<ref> username is already filled in), paste it as DATABASE_URL, then Redeploy. If the password is also rejected, reset it in Supabase → Settings → Database → Reset database password.";
+    }
+    return " — the database password in DATABASE_URL was rejected. Reset it in Supabase → Settings → Database → Reset database password, put the new password into the connection string, save as DATABASE_URL and Redeploy.";
   }
   return "";
 }
