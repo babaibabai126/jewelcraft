@@ -1,0 +1,2024 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#F7931A">
+<title>JewelCraft — Jewellery Job Work &amp; Order Record System</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+/* ============ THEME (replicated from Extej UI) ============ */
+:root{
+  --primary:#F7931A;
+  --primary-dark:#F2994A;
+  --primary-grad:linear-gradient(135deg,#F7931A 0%,#F2994A 100%);
+  --primary-soft:rgba(247,147,26,.12);
+  --accent-red:#EB5757;
+  --accent-red-dark:#D7263D;
+  --navy:#1B2559;
+  --navy-dark:#0B1359;
+  --gray:#9A9EA9;
+  --gray-2:#A3AED0;
+  --green:#05C169;
+  --green-dark:#27AE60;
+  --blue:#3B82F6;
+  --teal:#00B8D4;
+  --magenta:#E935C1;
+  --page-bg:#F4F6FB;
+  --card-bg:#FFFFFF;
+  --input-bg:#F5F7FA;
+  --border:#EDF0F7;
+  --shadow-sm:0 8px 24px rgba(0,0,0,.04);
+  --shadow-card:0 4px 20px rgba(27,37,89,.06);
+  --shadow-orange:0 8px 16px rgba(242,153,74,.35);
+  --shadow-red:0 8px 16px rgba(235,87,87,.30);
+  --radius-card:16px;
+  --radius-btn:10px;
+  --radius-input:10px;
+  --header-h:64px;
+  --sidebar-w:250px;
+  --sidebar-collapsed:78px;
+  --font:'Poppins','Segoe UI',system-ui,-apple-system,sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{
+  font-family:var(--font);
+  background:var(--page-bg);
+  color:var(--navy);
+  font-size:14px;
+  line-height:1.5;
+  -webkit-font-smoothing:antialiased;
+}
+button{font-family:inherit;cursor:pointer;border:none;background:none}
+input,select,textarea{font-family:inherit;font-size:14px}
+a{color:inherit;text-decoration:none}
+img{max-width:100%;display:block}
+
+/* ============ LOGIN SCREEN ============ */
+#loginScreen{
+  position:fixed;inset:0;z-index:1000;
+  display:flex;align-items:center;justify-content:center;
+  background:linear-gradient(135deg,#FFE4D2 0%,#FFD1DC 45%,#D4F5E8 100%);
+  padding:20px;
+}
+.login-card{
+  background:#fff;border-radius:20px;
+  box-shadow:0 20px 60px rgba(27,37,89,.15);
+  width:100%;max-width:400px;padding:40px 32px;
+  text-align:center;
+}
+.login-logo{
+  width:64px;height:64px;margin:0 auto 16px;
+  background:var(--primary-grad);border-radius:18px;
+  display:flex;align-items:center;justify-content:center;
+  color:#fff;box-shadow:var(--shadow-orange);
+}
+.login-logo svg{width:34px;height:34px}
+.login-card h1{font-size:22px;font-weight:700;color:var(--navy);margin-bottom:4px}
+.login-card p.sub{color:var(--gray);font-size:13px;margin-bottom:28px}
+.field{margin-bottom:16px;text-align:left}
+.field label{display:block;font-size:12px;font-weight:600;color:var(--gray-2);margin-bottom:6px;letter-spacing:.3px}
+.field input{
+  width:100%;padding:12px 14px;border:1.5px solid var(--border);
+  border-radius:var(--radius-input);background:var(--input-bg);
+  color:var(--navy);outline:none;transition:.2s;
+}
+.field input:focus{border-color:var(--primary);background:#fff;box-shadow:0 0 0 3px var(--primary-soft)}
+.btn-primary{
+  background:var(--primary-grad);color:#fff;font-weight:600;
+  padding:12px 20px;border-radius:var(--radius-btn);
+  box-shadow:var(--shadow-orange);transition:.2s;width:100%;
+}
+.btn-primary:hover{transform:translateY(-1px);box-shadow:0 12px 20px rgba(242,153,74,.45)}
+.login-hint{margin-top:18px;font-size:11px;color:var(--gray)}
+.login-error{color:var(--accent-red);font-size:12px;margin-top:10px;min-height:16px}
+
+/* ============ APP SHELL ============ */
+#app{display:none;min-height:100vh}
+
+/* Header */
+.app-header{
+  position:fixed;top:0;left:0;right:0;height:var(--header-h);
+  background:#fff;display:flex;align-items:center;
+  padding:0 20px;gap:16px;z-index:100;
+  box-shadow:0 1px 0 var(--border);
+}
+.header-left{display:flex;align-items:center;gap:12px;flex-shrink:0}
+.brand{display:flex;align-items:center;gap:10px}
+.brand-logo{
+  width:38px;height:38px;background:var(--primary-grad);
+  border-radius:10px;display:flex;align-items:center;justify-content:center;
+  color:#fff;box-shadow:var(--shadow-orange);flex-shrink:0;
+}
+.brand-logo svg{width:22px;height:22px}
+.brand-name{font-size:18px;font-weight:700;color:var(--navy);white-space:nowrap}
+.collapse-btn{
+  width:34px;height:34px;border-radius:50%;background:var(--input-bg);
+  display:flex;align-items:center;justify-content:center;color:var(--navy);
+  transition:.2s;flex-shrink:0;
+}
+.collapse-btn:hover{background:var(--primary-soft);color:var(--primary)}
+.hamburger{display:none}
+.header-search{flex:1;max-width:480px;position:relative}
+.header-search input{
+  width:100%;height:40px;padding:0 14px 0 40px;border:none;
+  background:var(--input-bg);border-radius:var(--radius-input);color:var(--navy);
+  outline:none;
+}
+.header-search input::placeholder{color:var(--gray)}
+.header-search svg{position:absolute;left:13px;top:50%;transform:translateY(-50%);width:16px;height:16px;color:var(--gray)}
+.header-right{display:flex;align-items:center;gap:14px;margin-left:auto}
+.icon-btn{
+  width:38px;height:38px;border-radius:10px;display:flex;
+  align-items:center;justify-content:center;color:var(--gray-2);
+  position:relative;transition:.2s;
+}
+.icon-btn:hover{background:var(--input-bg);color:var(--navy)}
+.icon-btn svg{width:20px;height:20px}
+.badge-dot{
+  position:absolute;top:8px;right:8px;width:8px;height:8px;
+  background:var(--accent-red);border-radius:50%;border:2px solid #fff;
+}
+.user-chip{display:flex;align-items:center;gap:10px;cursor:pointer;padding:4px 6px;border-radius:10px;transition:.2s}
+.user-chip:hover{background:var(--input-bg)}
+.user-avatar{
+  width:36px;height:36px;border-radius:50%;
+  background:var(--primary-grad);color:#fff;display:flex;
+  align-items:center;justify-content:center;font-weight:600;font-size:14px;
+  flex-shrink:0;
+}
+.user-info{line-height:1.2}
+.user-name{font-size:13px;font-weight:600;color:var(--navy)}
+.user-role{font-size:11px;color:var(--gray)}
+.theme-toggle{
+  width:44px;height:24px;border-radius:12px;background:var(--input-bg);
+  position:relative;flex-shrink:0;
+}
+.theme-toggle::after{
+  content:'';position:absolute;top:3px;left:3px;width:18px;height:18px;
+  border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.2);
+  transition:.2s;display:flex;
+}
+.theme-toggle.sun{background:#FFF3CD}
+.theme-toggle.sun::after{left:23px;background:#F7931A}
+
+/* Sidebar */
+.sidebar{
+  position:fixed;top:var(--header-h);left:0;bottom:0;width:var(--sidebar-w);
+  background:#fff;padding:20px 14px;overflow-y:auto;z-index:90;
+  transition:width .25s ease;
+}
+.sidebar.collapsed{width:var(--sidebar-collapsed)}
+.sidebar.collapsed .nav-label,
+.sidebar.collapsed .nav-badge,
+.sidebar.collapsed .nav-chevron,
+.sidebar.collapsed .side-section-label{display:none}
+.sidebar.collapsed .nav-item{justify-content:center}
+.sidebar.collapsed .brand-name{display:none}
+.nav-section{margin-bottom:18px}
+.side-section-label{
+  font-size:10px;font-weight:600;color:var(--gray);text-transform:uppercase;
+  letter-spacing:1px;padding:0 10px;margin-bottom:8px;
+}
+.nav-item{
+  display:flex;align-items:center;gap:12px;padding:11px 12px;
+  border-radius:var(--radius-btn);color:var(--navy);font-size:14px;
+  font-weight:500;margin-bottom:4px;transition:.15s;position:relative;
+  cursor:pointer;width:100%;text-align:left;
+}
+.nav-item:hover{background:var(--input-bg)}
+.nav-item.active{background:var(--primary-grad);color:#fff;box-shadow:var(--shadow-orange)}
+.nav-item.active .nav-icon{color:#fff}
+.nav-icon{width:20px;height:20px;flex-shrink:0;color:var(--gray-2)}
+.nav-item.active .nav-badge{background:rgba(255,255,255,.25);color:#fff}
+.nav-label{flex:1;white-space:nowrap}
+.nav-badge{
+  background:var(--input-bg);color:var(--gray-2);font-size:10px;font-weight:600;
+  padding:2px 7px;border-radius:8px;min-width:18px;text-align:center;
+}
+.nav-chevron{color:var(--gray);font-size:12px}
+.nav-item.active .nav-chevron{color:#fff}
+
+/* Main content */
+.main-content{
+  margin-left:var(--sidebar-w);margin-top:var(--header-h);
+  padding:28px 32px 60px;min-height:calc(100vh - var(--header-h));
+  transition:margin-left .25s ease;
+}
+.sidebar.collapsed ~ .main-content{margin-left:var(--sidebar-collapsed)}
+
+.page-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:24px;flex-wrap:wrap}
+.page-title{font-size:26px;font-weight:700;color:var(--navy)}
+.page-sub{font-size:13px;color:var(--gray);margin-top:2px}
+.page-actions{display:flex;gap:10px;flex-wrap:wrap}
+.btn{
+  display:inline-flex;align-items:center;gap:8px;padding:10px 16px;
+  border-radius:var(--radius-btn);font-weight:600;font-size:13px;
+  transition:.2s;white-space:nowrap;
+}
+.btn svg{width:16px;height:16px}
+.btn-orange{background:var(--primary-grad);color:#fff;box-shadow:var(--shadow-orange)}
+.btn-orange:hover{transform:translateY(-1px);box-shadow:0 12px 20px rgba(242,153,74,.45)}
+.btn-red{background:var(--accent-red);color:#fff;box-shadow:var(--shadow-red)}
+.btn-red:hover{transform:translateY(-1px)}
+.btn-ghost{background:var(--input-bg);color:var(--navy)}
+.btn-ghost:hover{background:var(--border)}
+.btn-outline{background:#fff;color:var(--navy);border:1.5px solid var(--border)}
+.btn-outline:hover{border-color:var(--primary);color:var(--primary)}
+.btn-sm{padding:7px 12px;font-size:12px}
+.btn-icon{padding:8px;width:34px;height:34px;justify-content:center}
+
+/* Cards */
+.card{
+  background:var(--card-bg);border-radius:var(--radius-card);
+  box-shadow:var(--shadow-card);padding:22px;
+}
+.card-title{font-size:16px;font-weight:600;color:var(--navy);margin-bottom:16px}
+.card-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;gap:12px;flex-wrap:wrap}
+
+/* Stat cards row */
+.stats-row{display:flex;gap:14px;overflow-x:auto;padding-bottom:6px;margin-bottom:24px;scrollbar-width:thin}
+.stats-row::-webkit-scrollbar{height:6px}
+.stats-row::-webkit-scrollbar-thumb{background:var(--border);border-radius:3px}
+.stat-card{
+  background:#fff;border-radius:var(--radius-card);box-shadow:var(--shadow-card);
+  padding:18px;min-width:140px;flex:1;position:relative;
+}
+.stat-card .stat-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+.stat-icon-box{
+  width:42px;height:42px;border-radius:12px;display:flex;align-items:center;
+  justify-content:center;color:#fff;flex-shrink:0;
+}
+.stat-icon-box svg{width:22px;height:22px}
+.stat-icon-box.orange{background:var(--primary-grad)}
+.stat-icon-box.red{background:linear-gradient(135deg,#EB5757,#D7263D)}
+.stat-icon-box.green{background:linear-gradient(135deg,#05C169,#27AE60)}
+.stat-icon-box.blue{background:linear-gradient(135deg,#3B82F6,#00B8D4)}
+.stat-icon-box.navy{background:linear-gradient(135deg,#1B2559,#0B1359)}
+.stat-icon-box.magenta{background:linear-gradient(135deg,#E935C1,#9B51E0)}
+.stat-label{font-size:12px;color:var(--gray-2);font-weight:500;margin-bottom:4px}
+.stat-value{font-size:22px;font-weight:700;color:var(--navy);line-height:1.2}
+.stat-meta{font-size:11px;color:var(--gray);margin-top:6px}
+.stat-trend{font-size:12px;font-weight:600}
+.stat-trend.up{color:var(--green-dark)}
+.stat-trend.down{color:var(--accent-red)}
+
+/* Allocation bar (like crypto balance bar) */
+.alloc-bar{display:flex;height:10px;border-radius:5px;overflow:hidden;background:var(--input-bg);gap:3px;margin:14px 0 12px}
+.alloc-bar span{display:block;height:100%}
+.alloc-legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--gray-2)}
+.alloc-legend .dot{width:9px;height:9px;border-radius:50%;display:inline-block;margin-right:5px;vertical-align:middle}
+
+/* Tables */
+.table-wrap{overflow-x:auto;border-radius:12px}
+table.data{width:100%;border-collapse:collapse;font-size:13px;min-width:600px}
+table.data th{
+  text-align:left;padding:12px 14px;font-size:11px;font-weight:600;
+  color:var(--gray);text-transform:uppercase;letter-spacing:.5px;
+  border-bottom:1px solid var(--border);white-space:nowrap;
+}
+table.data td{padding:13px 14px;border-bottom:1px solid var(--border);color:var(--navy);vertical-align:middle}
+table.data tbody tr:hover{background:var(--input-bg)}
+table.data tbody tr:last-child td{border-bottom:none}
+.t-id{font-weight:600;color:var(--primary)}
+.t-customer{font-weight:600}
+.t-phone{color:var(--gray-2)}
+.t-money{font-weight:600;font-variant-numeric:tabular-nums}
+
+/* Status badges */
+.badge{display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border-radius:20px;font-size:11px;font-weight:600;white-space:nowrap}
+.badge::before{content:'';width:7px;height:7px;border-radius:50%}
+.badge.pending{background:#FFF6E5;color:#B57A00}
+.badge.pending::before{background:#F7931A}
+.badge.progress{background:#E7F0FF;color:#2D6CDF}
+.badge.progress::before{background:#3B82F6}
+.badge.ready{background:#E6F9F1;color:#0E9F6E}
+.badge.ready::before{background:#05C169}
+.badge.delivered{background:#F0ECFF;color:#6B46C1}
+.badge.delivered::before{background:#9B51E0}
+
+/* Form */
+.form-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.form-grid .full{grid-column:1/-1}
+.form-field label{display:block;font-size:12px;font-weight:600;color:var(--gray-2);margin-bottom:6px}
+.form-field label .req{color:var(--accent-red)}
+.form-field input,.form-field select,.form-field textarea{
+  width:100%;padding:11px 13px;border:1.5px solid var(--border);
+  border-radius:var(--radius-input);background:var(--input-bg);color:var(--navy);
+  outline:none;transition:.2s;
+}
+.form-field input:focus,.form-field select:focus,.form-field textarea:focus{
+  border-color:var(--primary);background:#fff;box-shadow:0 0 0 3px var(--primary-soft);
+}
+.form-field textarea{resize:vertical;min-height:80px}
+.form-field .hint{font-size:11px;color:var(--gray);margin-top:4px}
+.form-actions{display:flex;gap:10px;justify-content:flex-end;margin-top:20px;flex-wrap:wrap}
+
+/* Filter bar */
+.filter-bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:18px}
+.filter-bar .search-input{position:relative;flex:1;min-width:200px}
+.filter-bar .search-input input{width:100%;height:40px;padding:0 14px 0 38px;border:1.5px solid var(--border);border-radius:var(--radius-input);background:#fff;outline:none}
+.filter-bar .search-input input:focus{border-color:var(--primary)}
+.filter-bar .search-input svg{position:absolute;left:12px;top:50%;transform:translateY(-50%);width:16px;height:16px;color:var(--gray)}
+.seg{display:inline-flex;background:var(--input-bg);border-radius:var(--radius-btn);padding:3px;gap:2px}
+.seg button{padding:7px 14px;font-size:12px;font-weight:600;color:var(--gray-2);border-radius:8px;transition:.15s}
+.seg button.active{background:var(--primary-grad);color:#fff;box-shadow:var(--shadow-orange)}
+
+/* Modal */
+.modal-overlay{
+  position:fixed;inset:0;background:rgba(11,19,89,.45);z-index:200;
+  display:flex;align-items:center;justify-content:center;padding:16px;
+  backdrop-filter:blur(2px);
+}
+.modal{
+  background:#fff;border-radius:var(--radius-card);width:100%;max-width:560px;
+  max-height:92vh;overflow-y:auto;box-shadow:0 30px 80px rgba(11,19,89,.3);
+}
+.modal.lg{max-width:760px}
+.modal-head{display:flex;align-items:center;justify-content:space-between;padding:18px 22px;border-bottom:1px solid var(--border);position:sticky;top:0;background:#fff;z-index:1}
+.modal-head h3{font-size:17px;font-weight:600;color:var(--navy)}
+.modal-body{padding:22px}
+.modal-close{width:34px;height:34px;border-radius:10px;display:flex;align-items:center;justify-content:center;color:var(--gray)}
+.modal-close:hover{background:var(--input-bg);color:var(--accent-red)}
+
+/* Item cards in order form */
+.items-list{display:flex;flex-direction:column;gap:14px}
+.item-card{border:1.5px solid var(--border);border-radius:12px;padding:16px;background:#fff}
+.item-card-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+.item-card-head h4{font-size:14px;font-weight:600;color:var(--navy)}
+.item-thumb{width:72px;height:72px;border-radius:10px;background:var(--input-bg);overflow:hidden;display:flex;align-items:center;justify-content:center;border:1.5px dashed var(--border);flex-shrink:0}
+.item-thumb img{width:100%;height:100%;object-fit:cover}
+.item-thumb .ph{color:var(--gray);font-size:11px;text-align:center}
+.item-row{display:flex;gap:14px;align-items:flex-start}
+.item-row .item-thumb{margin-bottom:0}
+.item-fields{flex:1;display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.item-fields .full{grid-column:1/-1}
+
+/* Photo capture */
+.photo-actions{display:flex;flex-direction:column;gap:8px;margin-top:8px}
+.photo-btn{display:flex;align-items:center;justify-content:center;gap:8px;padding:9px;border:1.5px solid var(--border);border-radius:8px;font-size:12px;font-weight:600;color:var(--navy);transition:.15s}
+.photo-btn:hover{border-color:var(--primary);color:var(--primary);background:var(--primary-soft)}
+
+/* Toast */
+#toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);z-index:300;display:flex;flex-direction:column;gap:8px;align-items:center}
+.toast-msg{background:var(--navy);color:#fff;padding:12px 20px;border-radius:10px;font-size:13px;font-weight:500;box-shadow:0 10px 30px rgba(0,0,0,.3);animation:toastIn .25s ease;display:flex;align-items:center;gap:8px}
+.toast-msg.success{background:var(--green-dark)}
+.toast-msg.error{background:var(--accent-red)}
+@keyframes toastIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
+
+/* Empty state */
+.empty{text-align:center;padding:48px 20px;color:var(--gray)}
+.empty svg{width:54px;height:54px;color:var(--border);margin:0 auto 12px}
+.empty h4{font-size:15px;font-weight:600;color:var(--gray-2);margin-bottom:4px}
+.empty p{font-size:13px}
+
+/* Upcoming deliveries list */
+.delivery-list{display:flex;flex-direction:column;gap:10px}
+.delivery-item{display:flex;align-items:center;gap:14px;padding:12px 14px;border:1px solid var(--border);border-radius:12px;transition:.15s}
+.delivery-item:hover{border-color:var(--primary);background:var(--primary-soft)}
+.delivery-item.urgent{border-color:var(--accent-red);background:#FFF5F5}
+.delivery-date{width:48px;height:48px;border-radius:10px;background:var(--input-bg);display:flex;flex-direction:column;align-items:center;justify-content:center;flex-shrink:0}
+.delivery-item.urgent .delivery-date{background:var(--accent-red);color:#fff}
+.delivery-date .d{font-size:18px;font-weight:700;line-height:1}
+.delivery-date .m{font-size:9px;text-transform:uppercase;font-weight:600}
+.delivery-info{flex:1;min-width:0}
+.delivery-info .name{font-size:14px;font-weight:600;color:var(--navy);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.delivery-info .meta{font-size:12px;color:var(--gray)}
+.delivery-amt{font-size:13px;font-weight:600;color:var(--navy);text-align:right;white-space:nowrap}
+
+/* Two-column layout */
+.grid-2{display:grid;grid-template-columns:1.4fr 1fr;gap:20px}
+.grid-3{display:grid;grid-template-columns:repeat(3,1fr);gap:20px}
+
+/* Order detail */
+.detail-section{margin-bottom:24px}
+.detail-section h4{font-size:13px;font-weight:600;color:var(--gray-2);text-transform:uppercase;letter-spacing:.5px;margin-bottom:10px}
+.detail-row{display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px solid var(--border);font-size:13px;gap:12px}
+.detail-row:last-child{border-bottom:none}
+.detail-row .k{color:var(--gray-2)}
+.detail-row .v{font-weight:600;color:var(--navy);text-align:right}
+
+/* Photo gallery */
+.photo-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:12px}
+.photo-cell{position:relative;border-radius:12px;overflow:hidden;aspect-ratio:1;background:var(--input-bg);cursor:pointer}
+.photo-cell img{width:100%;height:100%;object-fit:cover}
+.photo-cell .photo-meta{position:absolute;bottom:0;left:0;right:0;background:linear-gradient(transparent,rgba(0,0,0,.7));color:#fff;padding:18px 10px 8px;font-size:11px;font-weight:500}
+
+/* Receipt print */
+#printArea{display:none}
+@media print{
+  body *{visibility:hidden}
+  #printArea,#printArea *{visibility:visible}
+  #printArea{display:block !important;position:absolute;left:0;top:0;width:100%;padding:0}
+}
+
+/* Mobile backdrop */
+.backdrop{position:fixed;inset:0;background:rgba(11,19,89,.4);z-index:85;display:none}
+.backdrop.show{display:block}
+
+/* ============ RESPONSIVE ============ */
+@media(max-width:1024px){
+  .grid-2{grid-template-columns:1fr}
+  .grid-3{grid-template-columns:1fr 1fr}
+}
+@media(max-width:860px){
+  .header-search{display:none}
+  .user-info{display:none}
+  .theme-toggle{display:none}
+}
+@media(max-width:768px){
+  :root{--sidebar-w:260px}
+  .sidebar{transform:translateX(-100%);box-shadow:0 0 40px rgba(0,0,0,.2)}
+  .sidebar.mobile-open{transform:translateX(0)}
+  .sidebar.collapsed{transform:translateX(-100%);width:var(--sidebar-w)}
+  .sidebar.collapsed.mobile-open{transform:translateX(0)}
+  .sidebar.collapsed .nav-label,.sidebar.collapsed .nav-badge,.sidebar.collapsed .nav-chevron,.sidebar.collapsed .side-section-label{display:block}
+  .sidebar.collapsed .nav-item{justify-content:flex-start}
+  .main-content,.sidebar.collapsed ~ .main-content{margin-left:0;padding:18px 16px 60px}
+  .collapse-btn{display:none}
+  .hamburger{display:flex}
+  .grid-3{grid-template-columns:1fr}
+  .form-grid{grid-template-columns:1fr}
+  .item-fields{grid-template-columns:1fr}
+  .page-title{font-size:22px}
+  .brand-name{display:none}
+  .header-right{gap:8px}
+}
+@media(max-width:480px){
+  .stat-card{min-width:160px}
+  .modal-body{padding:16px}
+  .page-actions .btn{flex:1;justify-content:center}
+}
+/* Hide less-critical columns on small screens so wide tables stay usable */
+@media(max-width:680px){
+  .orders-tbl th:nth-child(3),.orders-tbl td:nth-child(3),
+  .orders-tbl th:nth-child(4),.orders-tbl td:nth-child(4),
+  .orders-tbl th:nth-child(5),.orders-tbl td:nth-child(5),
+  .orders-tbl th:nth-child(7),.orders-tbl td:nth-child(7),
+  .orders-tbl th:nth-child(8),.orders-tbl td:nth-child(8),
+  .orders-tbl th:nth-child(9),.orders-tbl td:nth-child(9){display:none}
+  .orders-tbl{min-width:0}
+  .cust-tbl th:nth-child(4),.cust-tbl td:nth-child(4),
+  .cust-tbl th:nth-child(5),.cust-tbl td:nth-child(5){display:none}
+  .pay-tbl th:nth-child(4),.pay-tbl td:nth-child(4),
+  .pay-tbl th:nth-child(5),.pay-tbl td:nth-child(5){display:none}
+}
+</style>
+</head>
+<body>
+<!-- ============ LOGIN ============ -->
+<div id="loginScreen">
+  <div class="login-card">
+    <div class="login-logo">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12l4 6-10 13L2 9z"/><path d="M11 3 8 9l4 13 4-13-3-6"/><path d="M2 9h20"/></svg>
+    </div>
+    <h1>JewelCraft</h1>
+    <p class="sub">Jewellery Job Work &amp; Order Records</p>
+    <form id="loginForm">
+      <div class="field">
+        <label>Username</label>
+        <input type="text" id="loginUser" placeholder="admin" autocomplete="username">
+      </div>
+      <div class="field">
+        <label>Password</label>
+        <input type="password" id="loginPass" placeholder="Enter password" autocomplete="current-password">
+      </div>
+      <button type="submit" class="btn-primary">Sign In</button>
+      <div class="login-error" id="loginError"></div>
+    </form>
+    <div class="login-hint">Default credentials: <b>admin</b> / <b>admin123</b></div>
+  </div>
+</div>
+
+<!-- ============ APP ============ -->
+<div id="app">
+  <!-- Header -->
+  <header class="app-header">
+    <div class="header-left">
+      <button class="icon-btn hamburger" id="hamburgerBtn" aria-label="Menu">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+      </button>
+      <div class="brand">
+        <div class="brand-logo">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12l4 6-10 13L2 9z"/><path d="M11 3 8 9l4 13 4-13-3-6"/><path d="M2 9h20"/></svg>
+        </div>
+        <span class="brand-name">JewelCraft</span>
+      </div>
+      <button class="collapse-btn" id="collapseBtn" aria-label="Collapse sidebar">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18"><polyline points="15 18 9 12 15 6"/></svg>
+      </button>
+    </div>
+    <div class="header-search">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+      <input type="text" id="globalSearch" placeholder="Search orders, customers, phone...">
+    </div>
+    <div class="header-right">
+      <button class="icon-btn" id="notifBtn" aria-label="Notifications">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+        <span class="badge-dot" id="notifDot"></span>
+      </button>
+      <button class="icon-btn" aria-label="Messages">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
+      </button>
+      <div class="theme-toggle sun" id="themeToggle" title="Light mode"></div>
+      <div class="user-chip" id="userChip">
+        <div class="user-avatar" id="userAvatar">A</div>
+        <div class="user-info">
+          <div class="user-name" id="userName">Admin</div>
+          <div class="user-role">Administrator</div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Sidebar backdrop (mobile) -->
+  <div class="backdrop" id="backdrop"></div>
+
+  <!-- Sidebar -->
+  <aside class="sidebar" id="sidebar">
+    <div class="nav-section">
+      <div class="side-section-label">Pages</div>
+      <button class="nav-item" data-view="dashboard">
+        <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9"/><rect x="14" y="3" width="7" height="5"/><rect x="14" y="12" width="7" height="9"/><rect x="3" y="16" width="7" height="5"/></svg>
+        <span class="nav-label">Dashboard</span>
+      </button>
+      <button class="nav-item" data-view="customers">
+        <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+        <span class="nav-label">Customers</span>
+        <span class="nav-badge" id="badgeCustomers">0</span>
+      </button>
+      <button class="nav-item" data-view="orders">
+        <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11H5a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7a2 2 0 0 0-2-2h-4"/><rect x="9" y="2" width="6" height="8" rx="1"/></svg>
+        <span class="nav-label">Orders</span>
+        <span class="nav-badge" id="badgeOrders">0</span>
+        <span class="nav-chevron">›</span>
+      </button>
+      <button class="nav-item" data-view="neworder">
+        <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        <span class="nav-label">New Order</span>
+      </button>
+      <button class="nav-item" data-view="payments">
+        <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
+        <span class="nav-label">Payments</span>
+      </button>
+      <button class="nav-item" data-view="deliveries">
+        <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="3" width="15" height="13"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg>
+        <span class="nav-label">Deliveries</span>
+        <span class="nav-badge" id="badgeDeliveries">0</span>
+      </button>
+    </div>
+    <div class="nav-section">
+      <div class="side-section-label">Management</div>
+      <button class="nav-item" data-view="reports">
+        <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+        <span class="nav-label">Reports</span>
+      </button>
+      <button class="nav-item" data-view="settings">
+        <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        <span class="nav-label">Settings</span>
+      </button>
+    </div>
+    <div class="nav-section">
+      <div class="side-section-label">Support</div>
+      <button class="nav-item" data-view="help">
+        <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+        <span class="nav-label">Help &amp; About</span>
+      </button>
+      <button class="nav-item" id="logoutBtn">
+        <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+        <span class="nav-label">Logout</span>
+      </button>
+    </div>
+  </aside>
+
+  <!-- Main content -->
+  <main class="main-content" id="mainContent">
+    <div id="viewRoot"></div>
+  </main>
+</div>
+
+<!-- Print area (for receipts) -->
+<div id="printArea"></div>
+
+<div id="toast"></div>
+<div id="modalRoot"></div>
+
+<!-- Hidden file inputs -->
+<input type="file" id="fileInput" accept="image/*" style="display:none">
+<input type="file" id="cameraInput" accept="image/*" capture="environment" style="display:none">
+
+<script>
+"use strict";
+/* ============ CORE DATA LAYER (localStorage) ============ */
+const Store = {
+  KEY:'jewelcraft_db_v2',
+  data:null,
+  load(){
+    try{
+      const raw=localStorage.getItem(this.KEY);
+      if(raw){this.data=JSON.parse(raw);return;}
+    }catch(e){console.warn('DB load failed',e);}
+    this.data={customers:[],orders:[],settings:{
+      shopName:'JewelCraft',
+      shopAddress:'',
+      shopPhone:'',
+      currency:'₹',
+      admin:{username:'admin',password:'admin123'},
+      currencySymbol:'₹'
+    }};
+    this.seed();
+    this.save();
+  },
+  save(){try{localStorage.setItem(this.KEY,JSON.stringify(this.data));}catch(e){toast('Storage full — please delete old records','error');}},
+  get customers(){return this.data.customers;},
+  get orders(){return this.data.orders;},
+  get settings(){return this.data.settings;},
+  addCustomer(c){this.data.customers.push(c);this.save();},
+  updateCustomer(id,patch){const c=this.findCustomer(id);if(c){Object.assign(c,patch);this.save();}},
+  deleteCustomer(id){
+    this.data.customers=this.data.customers.filter(c=>c.id!==id);
+    // detach orders' customerId? keep orders but mark customer removed
+    this.save();
+  },
+  findCustomer(id){return this.data.customers.find(c=>c.id===id);},
+  addOrder(o){this.data.orders.unshift(o);this.save();},
+  updateOrder(id,patch){const o=this.findOrder(id);if(o){Object.assign(o,patch);this.save();}},
+  deleteOrder(id){this.data.orders=this.data.orders.filter(o=>o.id!==id);this.save();},
+  findOrder(id){return this.data.orders.find(o=>o.id===id);},
+  seed(){
+    // Seed realistic sample data so the UI looks alive on first run (deletable from Settings).
+    const gem=(c1,c2,bg)=>{
+      const svg='<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240" viewBox="0 0 240 240"><rect width="240" height="240" fill="'+bg+'"/><g transform="translate(120 120)"><path d="M0 -55 L48 -10 L0 60 L-48 -10 Z" fill="'+c1+'" stroke="'+c2+'" stroke-width="3"/><path d="M-48 -10 L48 -10" stroke="#fff" stroke-width="2"/><path d="M0 -55 L0 -10 M-24 -32 L0 -10 L24 -32" stroke="#fff" stroke-width="2" fill="none"/><circle cx="0" cy="-10" r="6" fill="#fff" opacity="0.5"/></g></svg>';
+      return 'data:image/svg+xml;base64,'+btoa(svg);
+    };
+    const today=new Date();
+    const dstr=(d)=>d.toISOString().slice(0,10);
+    const addDays=(n)=>{const d=new Date(today);d.setDate(d.getDate()+n);return dstr(d);};
+    const custs=[
+      {name:'Rajesh Sharma',address:'12 MG Road, Kolkata 700016',phone:'+91 98300 11223',type:'Customer'},
+      {name:'Sundar Jewellers',address:'45 Jewellery Street, Howrah 711101',phone:'+91 98311 44556',type:'Shopkeeper'},
+      {name:'Meena Gold Palace',address:'78 Camac Street, Kolkata 700016',phone:'+91 90880 77889',type:'Dealer'},
+      {name:'Anita Desai',address:'23 Park Street, Kolkata 700016',phone:'+91 98320 33445',type:'Customer'},
+    ];
+    custs.forEach(c=>{
+      c.id=uid('CUST');c.createdAt=Date.now();
+      this.data.customers.push(c);
+    });
+    const items1=[{id:uid('ITEM'),name:'Gold Necklace',photo:gem('#F7931A','#D7263D','#FDEBD3'),designDescription:'22K gold necklace with intricate floral pendant, 18 inch chain',weight:'22.5g'},{id:uid('ITEM'),name:'Matching Earrings',photo:gem('#F7931A','#B57A00','#FDEBD3'),designDescription:'Stud earrings matching the necklace pendant',weight:'4.2g'}];
+    const items2=[{id:uid('ITEM'),name:'Diamond Ring',photo:gem('#3B82F6','#0B1359','#E7F0FF'),designDescription:'Solitaire diamond ring, 0.5 carat, yellow gold band',weight:'3.8g'}];
+    const items3=[{id:uid('ITEM'),name:'Bridal Bangles (Set of 4)',photo:gem('#D7263D','#F7931A','#FFF0F0'),designDescription:'4 bangles with kundan work and enamel detailing',weight:'48.0g'},{id:uid('ITEM'),name:'Mangalsutra',photo:gem('#9B51E0','#1B2559','#F0ECFF'),designDescription:'Black bead chain with gold pendant',weight:'12.5g'}];
+    const items4=[{id:uid('ITEM'),name:'Silver Anklet',photo:gem('#9A9EA9','#1B2559','#F5F7FA'),designDescription:'Pair of silver anklets with ghungroos',weight:'55.0g'}];
+    this.data.orders=[
+      {id:uid('ORD'),customerId:custs[0].id,customerName:custs[0].name,customerPhone:custs[0].phone,customerAddress:custs[0].address,items:items1,orderDate:addDays(-8),expectedDeliveryDate:addDays(2),totalAmount:185000,advanceAmount:80000,remainingAmount:105000,status:'In Progress',notes:'Customer wants gift box packaging',createdAt:Date.now()-8*86400000},
+      {id:uid('ORD'),customerId:custs[1].id,customerName:custs[1].name,customerPhone:custs[1].phone,customerAddress:custs[1].address,items:items2,orderDate:addDays(-4),expectedDeliveryDate:addDays(6),totalAmount:92000,advanceAmount:30000,remainingAmount:62000,status:'Pending',notes:'',createdAt:Date.now()-4*86400000},
+      {id:uid('ORD'),customerId:custs[2].id,customerName:custs[2].name,customerPhone:custs[2].phone,customerAddress:custs[2].address,items:items3,orderDate:addDays(-12),expectedDeliveryDate:addDays(-1),totalAmount:420000,advanceAmount:200000,remainingAmount:220000,status:'Ready',notes:'Bulk dealer order — priority finishing',createdAt:Date.now()-12*86400000},
+      {id:uid('ORD'),customerId:custs[3].id,customerName:custs[3].name,customerPhone:custs[3].phone,customerAddress:custs[3].address,items:items4,orderDate:addDays(-20),expectedDeliveryDate:addDays(-5),totalAmount:14000,advanceAmount:14000,remainingAmount:0,status:'Delivered',notes:'',createdAt:Date.now()-20*86400000},
+    ];
+  }
+};
+
+/* ============ UTILITIES ============ */
+function uid(prefix){
+  const t=Date.now().toString(36).slice(-4);
+  const r=Math.random().toString(36).slice(2,6).toUpperCase();
+  return `${prefix}-${t}${r}`;
+}
+function fmtMoney(n){
+  const sym=Store.settings.currencySymbol||'₹';
+  if(typeof n!=='number'||isNaN(n))n=0;
+  return sym+Number(n).toLocaleString('en-IN',{maximumFractionDigits:2});
+}
+function fmtDate(s){
+  if(!s)return '—';
+  const d=new Date(s);
+  if(isNaN(d))return s;
+  return d.toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'});
+}
+function daysUntil(s){
+  if(!s)return null;
+  const d=new Date(s);if(isNaN(d))return null;
+  const today=new Date();today.setHours(0,0,0,0);
+  const t=new Date(d);t.setHours(0,0,0,0);
+  return Math.round((t-today)/86400000);
+}
+function escapeHtml(s){
+  if(s==null)return '';
+  return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+function statusClass(s){return ({'Pending':'pending','In Progress':'progress','Ready':'ready','Delivered':'delivered'})[s]||'pending';}
+function statusIcon(){return '';}
+function todayStr(){return new Date().toISOString().slice(0,10);}
+function nowStr(){
+  const d=new Date(),pad=n=>String(n).padStart(2,'0');
+  return d.toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'})+' '+pad(d.getHours()%12||12)+':'+pad(d.getMinutes())+' '+(d.getHours()>=12?'PM':'AM');
+}
+
+/* ============ TOAST ============ */
+function toast(msg,type='success'){
+  const root=document.getElementById('toast');
+  const el=document.createElement('div');
+  el.className='toast-msg '+type;
+  const icon=type==='success'
+    ?'<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>'
+    :type==='error'
+    ?'<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>'
+    :'<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>';
+  el.innerHTML=icon+'<span>'+escapeHtml(msg)+'</span>';
+  root.appendChild(el);
+  setTimeout(()=>{el.style.opacity='0';el.style.transform='translateY(8px)';setTimeout(()=>el.remove(),250);},2600);
+}
+
+/* ============ MODAL ============ */
+function openModal({title,body,footer,size=''}){
+  closeModal();
+  const root=document.getElementById('modalRoot');
+  const html=`<div class="modal-overlay" id="mOverlay">
+    <div class="modal ${size}">
+      <div class="modal-head">
+        <h3>${title}</h3>
+        <button class="modal-close" onclick="closeModal()" aria-label="Close">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div class="modal-body">${body}</div>
+      ${footer?`<div class="modal-body" style="padding-top:0;border-top:1px solid var(--border);display:flex;gap:10px;justify-content:flex-end">${footer}</div>`:''}
+    </div>
+  </div>`;
+  root.innerHTML=html;
+  const ov=document.getElementById('mOverlay');
+  ov.addEventListener('click',e=>{if(e.target===ov)closeModal();});
+}
+function closeModal(){document.getElementById('modalRoot').innerHTML='';}
+
+/* ============ AUTH ============ */
+const Auth={
+  SESSION_KEY:'jewelcraft_session',
+  login(user,pass){
+    const a=Store.settings.admin;
+    if(user.trim()===a.username && pass===a.password){
+      sessionStorage.setItem(this.SESSION_KEY,'1');
+      return true;
+    }
+    return false;
+  },
+  isAuth(){return sessionStorage.getItem(this.SESSION_KEY)==='1';},
+  logout(){sessionStorage.removeItem(this.SESSION_KEY);location.reload();}
+};
+
+/* ============ ROUTER ============ */
+let currentView='dashboard';
+function navigate(view,arg){
+  currentView=view;
+  document.querySelectorAll('.nav-item').forEach(n=>{
+    n.classList.toggle('active',n.dataset.view===view);
+  });
+  const root=document.getElementById('viewRoot');
+  let html='';
+  switch(view){
+    case 'dashboard':html=renderDashboard();break;
+    case 'customers':html=renderCustomers();break;
+    case 'orders':html=renderOrders();break;
+    case 'neworder':html=renderOrderForm(null);break;
+    case 'orderdetail':html=renderOrderDetail(arg);break;
+    case 'payments':html=renderPayments();break;
+    case 'deliveries':html=renderDeliveries();break;
+    case 'reports':html=renderReports();break;
+    case 'settings':html=renderSettings();break;
+    case 'help':html=renderHelp();break;
+    default:html=renderDashboard();
+  }
+  root.innerHTML=html;
+  // post-render hooks
+  afterRender(view,arg);
+  // close mobile sidebar
+  document.getElementById('sidebar').classList.remove('mobile-open');
+  document.getElementById('backdrop').classList.remove('show');
+  window.scrollTo(0,0);
+}
+
+function afterRender(view,arg){
+  if(view==='dashboard')wireDashboard();
+  if(view==='customers')wireCustomers();
+  if(view==='orders')wireOrders();
+  if(view==='neworder')wireOrderForm(null);
+  if(view==='orderdetail')wireOrderDetail(arg);
+  if(view==='payments')wirePayments();
+  if(view==='deliveries')wireDeliveries();
+  if(view==='reports')wireReports();
+  if(view==='settings')wireSettings();
+  updateBadges();
+}
+
+function updateBadges(){
+  document.getElementById('badgeCustomers').textContent=Store.customers.length;
+  document.getElementById('badgeOrders').textContent=Store.orders.length;
+  const upcoming=Store.orders.filter(o=>o.status!=='Delivered').length;
+  document.getElementById('badgeDeliveries').textContent=upcoming;
+  // notification dot if any overdue
+  const overdue=Store.orders.filter(o=>o.status!=='Delivered'&&daysUntil(o.expectedDeliveryDate)<0).length;
+  document.getElementById('notifDot').style.display=overdue>0?'block':'none';
+}
+
+/* ============ SHELL WIRING ============ */
+function wireShell(){
+  // nav items
+  document.querySelectorAll('.nav-item[data-view]').forEach(n=>{
+    n.addEventListener('click',()=>navigate(n.dataset.view));
+  });
+  document.getElementById('logoutBtn').addEventListener('click',()=>{if(confirm('Logout?'))Auth.logout();});
+  // collapse
+  document.getElementById('collapseBtn').addEventListener('click',()=>{
+    document.getElementById('sidebar').classList.toggle('collapsed');
+  });
+  // hamburger (mobile)
+  const hm=document.getElementById('hamburgerBtn'),sb=document.getElementById('sidebar'),bd=document.getElementById('backdrop');
+  hm.addEventListener('click',()=>{sb.classList.add('mobile-open');bd.classList.add('show');});
+  bd.addEventListener('click',()=>{sb.classList.remove('mobile-open');bd.classList.remove('show');});
+  // theme toggle (visual only — design shows a sun toggle)
+  document.getElementById('themeToggle').addEventListener('click',e=>{
+    e.currentTarget.classList.toggle('sun');
+    toast('Theme toggle is decorative in this build','info');
+  });
+  // user chip
+  document.getElementById('userChip').addEventListener('click',()=>navigate('settings'));
+  // global search
+  document.getElementById('globalSearch').addEventListener('input',e=>{
+    const q=e.target.value.trim().toLowerCase();
+    if(!q)return;
+    if(currentView!=='orders')navigate('orders');
+    const inp=document.getElementById('orderSearchInput');
+    if(inp){inp.value=q;inp.dispatchEvent(new Event('input'));}
+  });
+  // notification button → deliveries
+  document.getElementById('notifBtn').addEventListener('click',()=>navigate('deliveries'));
+}
+
+/* ============ LOGIN WIRING ============ */
+function wireLogin(){
+  document.getElementById('loginForm').addEventListener('submit',e=>{
+    e.preventDefault();
+    const u=document.getElementById('loginUser').value;
+    const p=document.getElementById('loginPass').value;
+    const err=document.getElementById('loginError');
+    if(Auth.login(u,p)){
+      err.textContent='';
+      showApp();
+    }else{
+      err.textContent='Invalid username or password';
+    }
+  });
+}
+function showApp(){
+  document.getElementById('loginScreen').style.display='none';
+  document.getElementById('app').style.display='block';
+  const a=Store.settings.admin.username||'admin';
+  document.getElementById('userName').textContent=Store.settings.shopName||'Admin';
+  document.getElementById('userAvatar').textContent=(Store.settings.shopName||'A').charAt(0).toUpperCase();
+  wireShell();
+  navigate('dashboard');
+}
+
+/* ============ INIT ============ */
+document.addEventListener('DOMContentLoaded',()=>{
+  Store.load();
+  wireLogin();
+  if(Auth.isAuth()){showApp();}
+  else{document.getElementById('loginScreen').style.display='flex';}
+});
+/* ============ CHART HELPER (SVG area chart, matches Extej "My Wallets") ============ */
+function areaChart(points,opts={}){
+  const w=opts.w||600,h=opts.h||200,padT=20,padB=34,padL=14,padR=14;
+  const max=Math.max(1,...points.map(p=>p.value));
+  const min=Math.min(0,...points.map(p=>p.value));
+  const range=max-min||1;
+  const stepX=(w-padL-padR)/Math.max(1,points.length-1);
+  const pts=points.map((p,i)=>({
+    x:padL+i*stepX,
+    y:h-padB-((p.value-min)/range)*(h-padT-padB),
+    v:p.value,l:p.label
+  }));
+  const line=pts.map((p,i)=>(i?'L':'M')+p.x.toFixed(1)+' '+p.y.toFixed(1)).join(' ');
+  const last=pts[pts.length-1],first=pts[0];
+  const area=line+` L ${last.x.toFixed(1)} ${h-padB} L ${first.x.toFixed(1)} ${h-padB} Z`;
+  const gid='grad'+Math.random().toString(36).slice(2,7);
+  const labels=pts.map(p=>`<text x="${p.x.toFixed(1)}" y="${h-12}" text-anchor="middle" font-size="10" fill="#9A9EA9" font-family="Poppins,sans-serif">${p.l}</text>`).join('');
+  return `<svg viewBox="0 0 ${w} ${h}" style="width:100%;height:auto;display:block" preserveAspectRatio="xMidYMid meet">
+    <defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#F7931A" stop-opacity="0.32"/>
+      <stop offset="100%" stop-color="#F7931A" stop-opacity="0"/>
+    </linearGradient></defs>
+    <path d="${area}" fill="url(#${gid})"/>
+    <path d="${line}" fill="none" stroke="#F7931A" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+    ${pts.map(p=>`<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="3.5" fill="#fff" stroke="#F7931A" stroke-width="2"/>`).join('')}
+    ${labels}
+  </svg>`;
+}
+function ordersByDay(days){
+  const out=[];const today=new Date();today.setHours(0,0,0,0);
+  for(let i=days-1;i>=0;i--){
+    const d=new Date(today);d.setDate(d.getDate()-i);
+    const next=new Date(d);next.setDate(next.getDate()+1);
+    const count=Store.orders.filter(o=>{const od=new Date(o.orderDate);return od>=d&&od<next;}).length;
+    out.push({label:d.toLocaleDateString('en',{weekday:'short'}).slice(0,2),value:count});
+  }
+  return out;
+}
+function revenueByDay(days){
+  const out=[];const today=new Date();today.setHours(0,0,0,0);
+  for(let i=days-1;i>=0;i--){
+    const d=new Date(today);d.setDate(d.getDate()-i);
+    const next=new Date(d);next.setDate(next.getDate()+1);
+    const sum=Store.orders.filter(o=>{const od=new Date(o.orderDate);return od>=d&&od<next;}).reduce((s,o)=>s+(+o.totalAmount||0),0);
+    out.push({label:d.toLocaleDateString('en',{weekday:'short'}).slice(0,2),value:Math.round(sum/1000)});
+  }
+  return out;
+}
+
+/* ============ DASHBOARD ============ */
+let dashRange='7D';
+function renderDashboard(){
+  const orders=Store.orders;
+  const stat=(label,val,meta,iconBox,cls='')=>`
+    <div class="stat-card ${cls}">
+      <div class="stat-top"><div class="stat-icon-box ${iconBox}">${ICONS[label]||''}</div></div>
+      <div class="stat-label">${label}</div>
+      <div class="stat-value">${val}</div>
+      <div class="stat-meta">${meta}</div>
+    </div>`;
+  const counts={Pending:0,'In Progress':0,Ready:0,Delivered:0};
+  orders.forEach(o=>{if(counts[o.status]!=null)counts[o.status]++;});
+  const totalRev=orders.reduce((s,o)=>s+(+o.totalAmount||0),0);
+  const adv=orders.reduce((s,o)=>s+(+o.advanceAmount||0),0);
+  const rem=orders.reduce((s,o)=>s+(+o.remainingAmount||0),0);
+  // allocation by status amount
+  const amtByStatus={Pending:0,'In Progress':0,Ready:0,Delivered:0};
+  orders.forEach(o=>{amtByStatus[o.status]=(amtByStatus[o.status]||0)+(+o.totalAmount||0);});
+  const totalAmtAll=Object.values(amtByStatus).reduce((a,b)=>a+b,0)||1;
+  const seg=(val,col)=>`<span style="width:${(val/totalAmtAll*100).toFixed(1)}%;background:${col}"></span>`;
+  const overdue=orders.filter(o=>o.status!=='Delivered'&&daysUntil(o.expectedDeliveryDate)<0).length;
+  // chart data
+  const chartData=dashRange==='7D'?ordersByDay(7):dashRange==='1M'?ordersByDay(30):ordersByDay(90);
+  const chartTitle='Orders Created';
+  // upcoming deliveries (not delivered, sorted by date)
+  const upcoming=orders.filter(o=>o.status!=='Delivered').sort((a,b)=>new Date(a.expectedDeliveryDate)-new Date(b.expectedDeliveryDate)).slice(0,5);
+  // recent orders
+  const recent=orders.slice(0,5);
+
+  return `
+  <div class="page-head">
+    <div><div class="page-title">Dashboard</div><div class="page-sub">Overview of your jewellery job work &amp; orders</div></div>
+    <div class="page-actions">
+      <button class="btn btn-outline" onclick="navigate('reports')">${ICONS.report}<span>Reports</span></button>
+      <button class="btn btn-orange" onclick="navigate('neworder')">${ICONS.plus}<span>New Order</span></button>
+    </div>
+  </div>
+
+  <div class="stats-row">
+    ${stat('Total Orders',orders.length,'All time','navy')}
+    ${stat('Pending',counts.Pending,'Awaiting start','orange')}
+    ${stat('In Progress',counts['In Progress'],'Being manufactured','blue')}
+    ${stat('Ready',counts.Ready,'Ready for delivery','green')}
+    ${stat('Delivered',counts.Delivered,'Completed','magenta')}
+    ${stat('Overdue',overdue,overdue?'Past delivery date':'On track','red')}
+  </div>
+
+  <div class="grid-2" style="margin-top:8px">
+    <div>
+      <div class="card" style="margin-bottom:20px">
+        <div class="card-head">
+          <div><div class="card-title" style="margin:0">${chartTitle}</div><div class="stat-meta">Last ${dashRange==='7D'?'7':dashRange==='1M'?'30':'90'} days</div></div>
+          <div class="seg" id="dashRangeSeg">
+            <button class="${dashRange==='7D'?'active':''}" data-r="7D">7D</button>
+            <button class="${dashRange==='1M'?'active':''}" data-r="1M">1M</button>
+            <button class="${dashRange==='3M'?'active':''}" data-r="3M">3M</button>
+          </div>
+        </div>
+        ${areaChart(chartData)}
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <div class="card-title" style="margin:0">Recent Orders</div>
+          <button class="btn btn-ghost btn-sm" onclick="navigate('orders')">View all</button>
+        </div>
+        <div class="table-wrap">
+          <table class="data">
+            <thead><tr><th>Order ID</th><th>Customer</th><th>Items</th><th>Status</th><th>Amount</th></tr></thead>
+            <tbody>
+              ${recent.length?recent.map(o=>`<tr style="cursor:pointer" onclick="navigate('orderdetail','${o.id}')">
+                <td class="t-id">${o.id}</td>
+                <td class="t-customer">${escapeHtml(o.customerName)}<div class="t-phone">${escapeHtml(o.customerPhone||'')}</div></td>
+                <td>${o.items.length}</td>
+                <td><span class="badge ${statusClass(o.status)}">${o.status}</span></td>
+                <td class="t-money">${fmtMoney(o.totalAmount)}</td>
+              </tr>`).join(''):`<tr><td colspan="5"><div class="empty"><h4>No orders yet</h4><p>Create your first jewellery job work order.</p></div></td></tr>`}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <div class="card" style="margin-bottom:20px">
+        <div class="card-head"><div class="card-title" style="margin:0">Revenue Overview</div></div>
+        <div class="stat-label">Total Revenue</div>
+        <div class="stat-value" style="font-size:26px">${fmtMoney(totalRev)}</div>
+        <div class="alloc-bar">
+          ${seg(amtByStatus['Pending'],'#F7931A')}
+          ${seg(amtByStatus['In Progress'],'#3B82F6')}
+          ${seg(amtByStatus['Ready'],'#05C169')}
+          ${seg(amtByStatus['Delivered'],'#9B51E0')}
+        </div>
+        <div class="alloc-legend">
+          <span><span class="dot" style="background:#F7931A"></span>Pending</span>
+          <span><span class="dot" style="background:#3B82F6"></span>In Progress</span>
+          <span><span class="dot" style="background:#05C169"></span>Ready</span>
+          <span><span class="dot" style="background:#9B51E0"></span>Delivered</span>
+        </div>
+        <div style="display:flex;justify-content:space-between;margin-top:16px;padding-top:14px;border-top:1px solid var(--border)">
+          <div><div class="stat-label">Advance Received</div><div style="font-weight:700;color:var(--green-dark)">${fmtMoney(adv)}</div></div>
+          <div style="text-align:right"><div class="stat-label">Remaining Balance</div><div style="font-weight:700;color:var(--accent-red)">${fmtMoney(rem)}</div></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><div class="card-title" style="margin:0">Upcoming Deliveries</div><button class="btn btn-ghost btn-sm" onclick="navigate('deliveries')">All</button></div>
+        <div class="delivery-list">
+          ${upcoming.length?upcoming.map(o=>{
+            const d=new Date(o.expectedDeliveryDate);const du=daysUntil(o.expectedDeliveryDate);
+            const urgent=du<0;
+            return `<div class="delivery-item ${urgent?'urgent':''}" style="cursor:pointer" onclick="navigate('orderdetail','${o.id}')">
+              <div class="delivery-date"><div class="d">${d.getDate()}</div><div class="m">${d.toLocaleDateString('en',{month:'short'})}</div></div>
+              <div class="delivery-info"><div class="name">${escapeHtml(o.customerName)}</div><div class="meta">${o.items.length} item(s) · ${escapeHtml(o.status)}${urgent?' · '+Math.abs(du)+'d overdue':du===0?' · Due today':' · in '+du+'d'}</div></div>
+              <div class="delivery-amt">${fmtMoney(o.remainingAmount)}<div class="stat-meta">balance</div></div>
+            </div>`;
+          }).join(''):`<div class="empty"><h4>No upcoming deliveries</h4><p>All orders are delivered.</p></div>`}
+        </div>
+      </div>
+    </div>
+  </div>`;
+}
+function wireDashboard(){
+  const seg=document.getElementById('dashRangeSeg');
+  if(seg)seg.querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>{
+    dashRange=b.dataset.r;navigate('dashboard');
+  }));
+}
+
+/* ============ ICON LIBRARY ============ */
+const ICONS={
+  plus:'<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>',
+  edit:'<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>',
+  trash:'<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>',
+  eye:'<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>',
+  print:'<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>',
+  camera:'<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>',
+  upload:'<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>',
+  report:'<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>',
+  box:(c)=>{const map={orange:'orange',red:'red',green:'green',blue:'blue',navy:'navy',magenta:'magenta'};return '';},
+};
+// colored icon box svg content (used in dashboard stat cards)
+ICONS['Total Orders']='<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>';
+ICONS['Pending']='<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>';
+ICONS['In Progress']='<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v4"/><path d="M12 18v4"/><path d="M4.93 4.93l2.83 2.83"/><path d="M16.24 16.24l2.83 2.83"/><path d="M2 12h4"/><path d="M18 12h4"/></svg>';
+ICONS['Ready']='<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>';
+ICONS['Delivered']='<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3h18v18H3z" opacity="0"/><path d="M20 6L9 17l-5-5"/></svg>';
+ICONS['Overdue']='<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>';
+
+/* ============ CUSTOMERS ============ */
+let customerSearch='';
+function renderCustomers(){
+  const q=customerSearch.toLowerCase();
+  const list=Store.customers.filter(c=>{
+    if(!q)return true;
+    return (c.name+' '+c.phone+' '+c.address+' '+(c.type||'')).toLowerCase().includes(q);
+  });
+  return `
+  <div class="page-head">
+    <div><div class="page-title">Customers &amp; Parties</div><div class="page-sub">Manage customer, dealer and shopkeeper records</div></div>
+    <div class="page-actions"><button class="btn btn-orange" onclick="openCustomerForm()">${ICONS.plus}<span>Add Customer</span></button></div>
+  </div>
+  <div class="filter-bar">
+    <div class="search-input">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+      <input type="text" id="custSearchInput" placeholder="Search by name, phone, address..." value="${escapeHtml(customerSearch)}">
+    </div>
+    <div class="stat-meta">${list.length} of ${Store.customers.length} customers</div>
+  </div>
+  <div class="card" style="padding:0">
+    <div class="table-wrap">
+      <table class="data cust-tbl">
+        <thead><tr><th>Name</th><th>Type</th><th>Phone</th><th>Address</th><th>Orders</th><th style="text-align:right">Actions</th></tr></thead>
+        <tbody>
+          ${list.length?list.map(c=>{
+            const orderCount=Store.orders.filter(o=>o.customerId===c.id).length;
+            return `<tr>
+              <td><div style="display:flex;align-items:center;gap:10px"><div class="user-avatar" style="width:34px;height:34px;font-size:13px">${escapeHtml((c.name||'?').charAt(0).toUpperCase())}</div><div><div class="t-customer">${escapeHtml(c.name)}</div></div></div></td>
+              <td><span class="badge ${c.type==='Dealer'?'progress':c.type==='Shopkeeper'?'ready':'pending'}">${escapeHtml(c.type||'Customer')}</span></td>
+              <td class="t-phone">${escapeHtml(c.phone||'—')}</td>
+              <td style="max-width:240px;color:var(--gray-2)">${escapeHtml(c.address||'—')}</td>
+              <td>${orderCount}</td>
+              <td style="text-align:right;white-space:nowrap">
+                <button class="btn btn-ghost btn-icon" title="View orders" onclick="viewCustomerOrders('${c.id}')">${ICONS.eye}</button>
+                <button class="btn btn-ghost btn-icon" title="Edit" onclick="openCustomerForm('${c.id}')">${ICONS.edit}</button>
+                <button class="btn btn-ghost btn-icon" title="Delete" onclick="deleteCustomer('${c.id}')">${ICONS.trash}</button>
+              </td>
+            </tr>`;
+          }).join(''):`<tr><td colspan="6"><div class="empty"><h4>No customers found</h4><p>Add a customer to get started.</p></div></td></tr>`}
+        </tbody>
+      </table>
+    </div>
+  </div>`;
+}
+function wireCustomers(){
+  const inp=document.getElementById('custSearchInput');
+  if(inp)inp.addEventListener('input',e=>{customerSearch=e.target.value;navigate('customers');});
+}
+function openCustomerForm(id,forOrder=false){
+  const c=id?Store.findCustomer(id):{name:'',address:'',phone:'',type:'Customer'};
+  openModal({
+    title:id?'Edit Customer':'Add Customer',
+    body:`<form id="custForm" onsubmit="saveCustomer(event,'${id||''}',${forOrder?1:0});return false">
+      <div class="form-grid">
+        <div class="form-field full"><label>Customer / Party Name <span class="req">*</span></label><input type="text" name="name" required value="${escapeHtml(c.name)}" placeholder="e.g. Rajesh Sharma"></div>
+        <div class="form-field"><label>Contact Number</label><input type="tel" name="phone" value="${escapeHtml(c.phone)}" placeholder="+91 ..."></div>
+        <div class="form-field"><label>Customer Type</label>
+          <select name="type"><option value="Customer" ${c.type==='Customer'?'selected':''}>Customer</option><option value="Dealer" ${c.type==='Dealer'?'selected':''}>Dealer</option><option value="Shopkeeper" ${c.type==='Shopkeeper'?'selected':''}>Shopkeeper</option></select>
+        </div>
+        <div class="form-field full"><label>Address</label><textarea name="address" placeholder="Full address">${escapeHtml(c.address)}</textarea></div>
+      </div>
+      <div class="form-actions">
+        <button type="button" class="btn btn-ghost" onclick="closeModal()">Cancel</button>
+        <button type="submit" class="btn btn-orange">${id?'Update':'Save'} Customer</button>
+      </div>
+    </form>`,
+    size:'lg'
+  });
+}
+function saveCustomer(e,id,forOrder){
+  const f=e.target;
+  const data={name:f.name.value.trim(),phone:f.phone.value.trim(),type:f.type.value,address:f.address.value.trim()};
+  if(!data.name){toast('Name is required','error');return;}
+  let newId=null;
+  if(id){Store.updateCustomer(id,data);toast('Customer updated');newId=id;}
+  else{data.id=uid('CUST');data.createdAt=Date.now();Store.addCustomer(data);toast('Customer added');newId=data.id;}
+  closeModal();
+  if(forOrder){selectCustomerInOrderForm(newId);}
+  else{navigate('customers');}
+}
+function selectCustomerInOrderForm(customerId){
+  if(!draft){navigate('customers');return;}
+  const c=Store.findCustomer(customerId);
+  if(c){draft.customerId=c.id;draft.customerName=c.name;draft.customerPhone=c.phone;draft.customerAddress=c.address;}
+  const sel=document.getElementById('of_customer');
+  if(sel){
+    const opts=Store.customers.map(x=>`<option value="${x.id}" ${x.id===customerId?'selected':''}>${escapeHtml(x.name)} — ${escapeHtml(x.phone||'no phone')}</option>`).join('');
+    sel.innerHTML=(Store.customers.length?'<option value="">— Select existing customer —</option>':'<option value="">No customers yet</option>')+opts;
+    sel.value=customerId||'';
+  }
+  const box=document.getElementById('custInfoBox');
+  if(box)box.innerHTML=draft.customerId?`<div style="background:var(--input-bg);border-radius:10px;padding:12px 14px;margin-top:12px"><div style="font-weight:600;color:var(--navy)">${escapeHtml(draft.customerName)}</div><div class="t-phone">${escapeHtml(draft.customerPhone||'—')} · ${escapeHtml(draft.customerAddress||'—')}</div></div>`:'';
+}
+function deleteCustomer(id){
+  const c=Store.findCustomer(id);if(!c)return;
+  const orderCount=Store.orders.filter(o=>o.customerId===id).length;
+  if(!confirm(`Delete "${c.name}"?${orderCount?` This customer has ${orderCount} order(s) which will remain but be unlinked.`:''}`))return;
+  Store.deleteCustomer(id);toast('Customer deleted');navigate('customers');
+}
+function viewCustomerOrders(id){
+  const c=Store.findCustomer(id);if(!c)return;
+  customerSearch='';// not used here
+  navigate('orders');
+  setTimeout(()=>{const inp=document.getElementById('orderSearchInput');if(inp){inp.value=c.name;inp.dispatchEvent(new Event('input'));}},50);
+}
+
+/* ============ ORDERS ============ */
+let orderSearch='',orderFilter='All';
+function renderOrders(){
+  const q=orderSearch.toLowerCase();
+  const list=Store.orders.filter(o=>{
+    if(orderFilter!=='All'&&o.status!==orderFilter)return false;
+    if(!q)return true;
+    return (o.id+' '+o.customerName+' '+o.customerPhone+' '+(o.items.map(i=>i.name).join(' '))).toLowerCase().includes(q);
+  });
+  return `
+  <div class="page-head">
+    <div><div class="page-title">Orders</div><div class="page-sub">All jewellery job work orders</div></div>
+    <div class="page-actions"><button class="btn btn-orange" onclick="navigate('neworder')">${ICONS.plus}<span>New Order</span></button></div>
+  </div>
+  <div class="filter-bar">
+    <div class="search-input">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+      <input type="text" id="orderSearchInput" placeholder="Search orders, customer, phone..." value="${escapeHtml(orderSearch)}">
+    </div>
+    <div class="seg" id="orderStatusSeg">
+      ${['All','Pending','In Progress','Ready','Delivered'].map(s=>`<button class="${orderFilter===s?'active':''}" data-s="${s}">${s}</button>`).join('')}
+    </div>
+  </div>
+  <div class="card" style="padding:0">
+    <div class="table-wrap">
+      <table class="data orders-tbl">
+        <thead><tr><th>Order ID</th><th>Customer</th><th>Items</th><th>Order Date</th><th>Delivery</th><th>Status</th><th>Total</th><th>Balance</th><th style="text-align:right">Actions</th></tr></thead>
+        <tbody>
+          ${list.length?list.map(o=>{
+            const du=daysUntil(o.expectedDeliveryDate);
+            const overdue=o.status!=='Delivered'&&du<0;
+            return `<tr style="cursor:pointer" onclick="navigate('orderdetail','${o.id}')">
+              <td class="t-id">${o.id}</td>
+              <td><div class="t-customer">${escapeHtml(o.customerName)}</div><div class="t-phone">${escapeHtml(o.customerPhone||'')}</div></td>
+              <td>${o.items.length}</td>
+              <td>${fmtDate(o.orderDate)}</td>
+              <td>${fmtDate(o.expectedDeliveryDate)}${overdue?'<div style="color:var(--accent-red);font-size:11px;font-weight:600">'+Math.abs(du)+'d overdue</div>':''}</td>
+              <td><span class="badge ${statusClass(o.status)}">${o.status}</span></td>
+              <td class="t-money">${fmtMoney(o.totalAmount)}</td>
+              <td class="t-money" style="color:${o.remainingAmount>0?'var(--accent-red)':'var(--green-dark)'}">${fmtMoney(o.remainingAmount)}</td>
+              <td style="text-align:right;white-space:nowrap" onclick="event.stopPropagation()">
+                <button class="btn btn-ghost btn-icon" title="View" onclick="navigate('orderdetail','${o.id}')">${ICONS.eye}</button>
+                <button class="btn btn-ghost btn-icon" title="Edit" onclick="navigate('neworder');setTimeout(()=>editOrder('${o.id}'),30)">${ICONS.edit}</button>
+                <button class="btn btn-ghost btn-icon" title="Receipt" onclick="printReceipt('${o.id}')">${ICONS.print}</button>
+                <button class="btn btn-ghost btn-icon" title="Delete" onclick="deleteOrder('${o.id}')">${ICONS.trash}</button>
+              </td>
+            </tr>`;
+          }).join(''):`<tr><td colspan="9"><div class="empty"><h4>No orders found</h4><p>Try a different search or create a new order.</p></div></td></tr>`}
+        </tbody>
+      </table>
+    </div>
+  </div>`;
+}
+function wireOrders(){
+  const inp=document.getElementById('orderSearchInput');
+  if(inp)inp.addEventListener('input',e=>{orderSearch=e.target.value;renderOrdersInto();});
+  const seg=document.getElementById('orderStatusSeg');
+  if(seg)seg.querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>{
+    orderFilter=b.dataset.s;renderOrdersInto();
+    seg.querySelectorAll('button').forEach(x=>x.classList.toggle('active',x===b));
+  }));
+}
+function renderOrdersInto(){
+  document.getElementById('viewRoot').innerHTML=renderOrders();
+  wireOrders();updateBadges();
+}
+function deleteOrder(id){
+  const o=Store.findOrder(id);if(!o)return;
+  if(!confirm(`Delete order ${o.id} for "${o.customerName}"? This cannot be undone.`))return;
+  Store.deleteOrder(id);toast('Order deleted');navigate('orders');
+}
+let _editOrderId=null;
+function editOrder(id){_editOrderId=id;document.getElementById('viewRoot').innerHTML=renderOrderForm(id);wireOrderForm(id);}
+
+/* ============ ORDER FORM (create / edit) ============ */
+let draft=null;
+let _photoTargetIdx=0;
+let _photoSource='file';
+
+function renderOrderForm(id){
+  _editOrderId=id||null;
+  if(id){
+    const o=Store.findOrder(id);
+    if(!o){toast('Order not found','error');navigate('orders');return '';}
+    draft=JSON.parse(JSON.stringify(o));
+  }else{
+    draft={
+      customerId:'',customerName:'',customerPhone:'',customerAddress:'',
+      items:[{id:uid('ITEM'),name:'',photo:'',designDescription:'',weight:''}],
+      orderDate:todayStr(),expectedDeliveryDate:'',totalAmount:0,advanceAmount:0,remainingAmount:0,
+      status:'Pending',notes:''
+    };
+  }
+  const custOpts=Store.customers.map(c=>`<option value="${c.id}" ${c.id===draft.customerId?'selected':''}>${escapeHtml(c.name)} — ${escapeHtml(c.phone||'no phone')}</option>`).join('');
+  const sel=custOpts?`<option value="" ${!draft.customerId?'selected':''}>— Select existing customer —</option>${custOpts}`:`<option value="">No customers yet — add one below</option>`;
+  const custInfo=draft.customerId?`<div style="background:var(--input-bg);border-radius:10px;padding:12px 14px;margin-top:12px">
+      <div style="font-weight:600;color:var(--navy)">${escapeHtml(draft.customerName)}</div>
+      <div class="t-phone">${escapeHtml(draft.customerPhone||'—')} · ${escapeHtml(draft.customerAddress||'—')}</div>
+    </div>`:'';
+  return `
+  <div class="page-head">
+    <div><div class="page-title">${id?'Edit Order':'New Order'}</div><div class="page-sub">${id?'Update jewellery job work order':'Create a new jewellery job work order'}</div></div>
+    <div class="page-actions"><button class="btn btn-ghost" onclick="navigate('orders')">Cancel</button></div>
+  </div>
+
+  <div style="display:flex;flex-direction:column;gap:20px">
+    <!-- Customer -->
+    <div class="card">
+      <div class="card-title">Customer / Party</div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
+        <div class="form-field" style="flex:1;min-width:240px"><label>Select Customer</label>
+          <select id="of_customer">${sel}</select>
+        </div>
+        <button type="button" class="btn btn-outline" onclick="openCustomerForm(null,true)">${ICONS.plus}<span>New Customer</span></button>
+      </div>
+      <div id="custInfoBox">${custInfo}</div>
+    </div>
+
+    <!-- Items -->
+    <div class="card">
+      <div class="card-head"><div class="card-title" style="margin:0">Jewellery Items</div>
+        <button type="button" class="btn btn-outline btn-sm" onclick="addItem()">${ICONS.plus}<span>Add Item</span></button>
+      </div>
+      <div class="hint" style="margin:-8px 0 12px;color:var(--gray)">Each item can have its own photograph, weight and design description.</div>
+      <div class="items-list" id="itemsContainer">${renderItems()}</div>
+    </div>
+
+    <!-- Order & payment -->
+    <div class="card">
+      <div class="card-title">Order &amp; Payment Details</div>
+      <div class="form-grid">
+        <div class="form-field"><label>Order Date <span class="req">*</span></label><input type="date" id="of_orderDate" value="${draft.orderDate||todayStr()}"></div>
+        <div class="form-field"><label>Expected Delivery Date</label><input type="date" id="of_deliveryDate" value="${draft.expectedDeliveryDate||''}"></div>
+        <div class="form-field"><label>Order Status</label>
+          <select id="of_status">
+            ${['Pending','In Progress','Ready','Delivered'].map(s=>`<option ${draft.status===s?'selected':''}>${s}</option>`).join('')}
+          </select>
+        </div>
+        <div class="form-field"><label>Total Amount</label><input type="number" id="of_total" min="0" step="0.01" value="${draft.totalAmount||0}" placeholder="0.00"></div>
+        <div class="form-field"><label>Advance Payment</label><input type="number" id="of_advance" min="0" step="0.01" value="${draft.advanceAmount||0}" placeholder="0.00"></div>
+        <div class="form-field"><label>Remaining Balance (auto)</label><input type="text" id="of_remaining" value="${fmtMoney(draft.remainingAmount)}" readonly style="background:var(--input-bg);font-weight:600;color:var(--accent-red)"></div>
+        <div class="form-field full"><label>Additional Notes</label><textarea id="of_notes" placeholder="Any extra instructions or requirements...">${escapeHtml(draft.notes||'')}</textarea></div>
+      </div>
+    </div>
+
+    <div style="display:flex;gap:10px;justify-content:flex-end">
+      <button class="btn btn-ghost" onclick="navigate('orders')">Cancel</button>
+      <button class="btn btn-orange" onclick="saveOrder()">${ICONS.plus}<span>${id?'Update Order':'Save Order'}</span></button>
+    </div>
+  </div>`;
+}
+
+function renderItems(){
+  if(!draft||!draft.items.length)return `<div class="empty"><h4>No items added</h4><p>Click "Add Item" to add a jewellery item.</p></div>`;
+  return draft.items.map((it,idx)=>{
+    const photo=it.photo?`<img src="${it.photo}" alt="item">`:`<div class="ph">${ICONS.camera}<div>No photo</div></div>`;
+    return `<div class="item-card">
+      <div class="item-card-head">
+        <h4>Item ${idx+1}${it.name?' — '+escapeHtml(it.name):''}</h4>
+        ${draft.items.length>1?`<button type="button" class="btn btn-ghost btn-icon" title="Remove" onclick="removeItem(${idx})">${ICONS.trash}</button>`:''}
+      </div>
+      <div class="item-row">
+        <div class="item-thumb">${photo}</div>
+        <div class="item-fields">
+          <div class="form-field"><label>Jewellery Item Name</label><input data-item-idx="${idx}" data-field="name" value="${escapeHtml(it.name)}" placeholder="e.g. Gold Necklace"></div>
+          <div class="form-field"><label>Weight</label><input data-item-idx="${idx}" data-field="weight" value="${escapeHtml(it.weight)}" placeholder="e.g. 22.5g"></div>
+          <div class="form-field full"><label>Design Description</label><textarea data-item-idx="${idx}" data-field="designDescription" placeholder="Describe the required design...">${escapeHtml(it.designDescription||'')}</textarea></div>
+          <div class="full" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px">
+            <button type="button" class="photo-btn" onclick="capturePhoto(${idx},'camera')">${ICONS.camera}<span>Capture Photo</span></button>
+            <button type="button" class="photo-btn" onclick="capturePhoto(${idx},'file')">${ICONS.upload}<span>Upload Photo</span></button>
+            ${it.photo?`<button type="button" class="photo-btn" onclick="removePhoto(${idx})" style="color:var(--accent-red);border-color:var(--accent-red)">${ICONS.trash}<span>Remove Photo</span></button>`:''}
+          </div>
+        </div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function wireOrderForm(id){
+  // customer select
+  const cs=document.getElementById('of_customer');
+  if(cs)cs.addEventListener('change',e=>{
+    const c=Store.findCustomer(e.target.value);
+    if(c){draft.customerId=c.id;draft.customerName=c.name;draft.customerPhone=c.phone;draft.customerAddress=c.address;}
+    else{draft.customerId='';draft.customerName='';draft.customerPhone='';draft.customerAddress='';}
+    const box=document.getElementById('custInfoBox');
+    if(box)box.innerHTML=draft.customerId?`<div style="background:var(--input-bg);border-radius:10px;padding:12px 14px;margin-top:12px"><div style="font-weight:600;color:var(--navy)">${escapeHtml(draft.customerName)}</div><div class="t-phone">${escapeHtml(draft.customerPhone||'—')} · ${escapeHtml(draft.customerAddress||'—')}</div></div>`:'';
+  });
+  // items live input delegation
+  const ic=document.getElementById('itemsContainer');
+  if(ic)ic.addEventListener('input',e=>{
+    const el=e.target;
+    if(el.dataset&&el.dataset.itemIdx!=null){
+      const idx=+el.dataset.itemIdx,field=el.dataset.field;
+      if(draft.items[idx])draft.items[idx][field]=el.value;
+    }
+  });
+  // order info live
+  const wire=(idkey,field,parser)=>{const el=document.getElementById(idkey);if(el)el.addEventListener('input',()=>{
+    draft[field]=parser?parser(el.value):el.value;
+    if(field==='totalAmount'||field==='advanceAmount')updateRemainingLive();
+  });};
+  wire('of_orderDate','orderDate');
+  wire('of_deliveryDate','expectedDeliveryDate');
+  wire('of_status','status');
+  wire('of_total','totalAmount',v=>parseFloat(v)||0);
+  wire('of_advance','advanceAmount',v=>parseFloat(v)||0);
+  const n=document.getElementById('of_notes');if(n)n.addEventListener('input',()=>draft.notes=n.value);
+}
+function updateRemainingLive(){
+  const t=parseFloat(document.getElementById('of_total').value)||0;
+  const a=parseFloat(document.getElementById('of_advance').value)||0;
+  const r=Math.max(0,t-a);
+  draft.totalAmount=t;draft.advanceAmount=a;draft.remainingAmount=r;
+  const rem=document.getElementById('of_remaining');if(rem)rem.value=fmtMoney(r);
+}
+
+function addItem(){
+  syncItemsToDraft();
+  draft.items.push({id:uid('ITEM'),name:'',photo:'',designDescription:'',weight:''});
+  refreshItems();
+}
+function removeItem(idx){
+  if(!confirm('Remove this item?'))return;
+  draft.items.splice(idx,1);
+  if(!draft.items.length)draft.items.push({id:uid('ITEM'),name:'',photo:'',designDescription:'',weight:''});
+  refreshItems();
+}
+function removePhoto(idx){
+  if(draft.items[idx])draft.items[idx].photo='';
+  refreshItems();
+}
+function refreshItems(){
+  syncItemsToDraft();
+  const ic=document.getElementById('itemsContainer');if(ic)ic.innerHTML=renderItems();
+}
+function syncItemsToDraft(){
+  if(!draft)return;
+  document.querySelectorAll('#itemsContainer [data-item-idx]').forEach(el=>{
+    const idx=+el.dataset.itemIdx,field=el.dataset.field;
+    if(draft.items[idx])draft.items[idx][field]=el.value;
+  });
+}
+function syncOrderInfoToDraft(){
+  if(!draft)return;
+  const get=v=>{const el=document.getElementById(v);return el?el.value:'';};
+  draft.orderDate=get('of_orderDate');
+  draft.expectedDeliveryDate=get('of_deliveryDate');
+  draft.status=get('of_status');
+  draft.totalAmount=parseFloat(get('of_total'))||0;
+  draft.advanceAmount=parseFloat(get('of_advance'))||0;
+  draft.remainingAmount=Math.max(0,draft.totalAmount-draft.advanceAmount);
+  draft.notes=get('of_notes');
+}
+
+function capturePhoto(idx,source){
+  _photoTargetIdx=idx;_photoSource=source;
+  const input=source==='camera'?document.getElementById('cameraInput'):document.getElementById('fileInput');
+  input.value='';input.click();
+}
+function wirePhotoInputs(){
+  const handler=(file)=>{
+    if(!file||!file.type.startsWith('image/')){toast('Please select an image','error');return;}
+    resizeImage(file,(dataUrl)=>{
+      if(draft&&draft.items[_photoTargetIdx]){
+        draft.items[_photoTargetIdx].photo=dataUrl;
+        refreshItems();
+        toast('Photo attached');
+      }
+    });
+  };
+  document.getElementById('fileInput').addEventListener('change',e=>{if(e.target.files[0])handler(e.target.files[0]);});
+  document.getElementById('cameraInput').addEventListener('change',e=>{if(e.target.files[0])handler(e.target.files[0]);});
+}
+function resizeImage(file,cb,maxDim=900,quality=0.72){
+  const reader=new FileReader();
+  reader.onload=e=>{
+    const img=new Image();
+    img.onload=()=>{
+      let w=img.width,h=img.height;
+      if(w>h&&w>maxDim){h=Math.round(h*maxDim/w);w=maxDim;}
+      else if(h>maxDim){w=Math.round(w*maxDim/h);h=maxDim;}
+      const c=document.createElement('canvas');c.width=w||1;c.height=h||1;
+      c.getContext('2d').drawImage(img,0,0,w,h);
+      try{cb(c.toDataURL('image/jpeg',quality));}catch(err){cb(e.target.result);}
+    };
+    img.onerror=()=>toast('Could not load image','error');
+    img.src=e.target.result;
+  };
+  reader.onerror=()=>toast('Could not read file','error');
+  reader.readAsDataURL(file);
+}
+
+function saveOrder(){
+  syncItemsToDraft();syncOrderInfoToDraft();
+  if(!draft.customerId){toast('Please select a customer','error');return;}
+  if(!draft.orderDate){toast('Order date is required','error');return;}
+  // clean empty items
+  draft.items=draft.items.filter(it=>it.name||it.weight||it.designDescription||it.photo);
+  if(!draft.items.length){toast('Add at least one jewellery item','error');return;}
+  draft.remainingAmount=Math.max(0,draft.totalAmount-draft.advanceAmount);
+  // refresh denormalized customer fields
+  const c=Store.findCustomer(draft.customerId);
+  if(c){draft.customerName=c.name;draft.customerPhone=c.phone;draft.customerAddress=c.address;}
+  if(_editOrderId){
+    Store.updateOrder(_editOrderId,draft);
+    toast('Order updated');
+    navigate('orderdetail',_editOrderId);
+  }else{
+    draft.id=uid('ORD');draft.createdAt=Date.now();
+    Store.addOrder(draft);
+    toast('Order saved');
+    const newId=draft.id;_editOrderId=null;draft=null;
+    navigate('orderdetail',newId);
+  }
+}
+
+/* ============ ORDER DETAIL ============ */
+function renderOrderDetail(id){
+  const o=Store.findOrder(id);
+  if(!o){return `<div class="page-head"><div class="page-title">Order Not Found</div></div><div class="card empty"><p>This order may have been deleted.</p><button class="btn btn-orange" onclick="navigate('orders')">Back to Orders</button></div>`;}
+  const du=daysUntil(o.expectedDeliveryDate);
+  const overdue=o.status!=='Delivered'&&du<0;
+  return `
+  <div class="page-head">
+    <div><div class="page-title">Order ${o.id}</div><div class="page-sub">${escapeHtml(o.customerName)} · ${escapeHtml(o.status)}</div></div>
+    <div class="page-actions">
+      <button class="btn btn-outline" onclick="navigate('neworder');setTimeout(()=>editOrder('${o.id}'),30)">${ICONS.edit}<span>Edit</span></button>
+      <button class="btn btn-outline" onclick="printReceipt('${o.id}')">${ICONS.print}<span>Receipt</span></button>
+      <button class="btn btn-orange" onclick="openStatusModal('${o.id}')">${ICONS.plus}<span>Update Status</span></button>
+    </div>
+  </div>
+
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:20px">
+    ${['Pending','In Progress','Ready','Delivered'].map(s=>`<button class="badge ${statusClass(s)} ${o.status===s?'':'opacity:0.5'}" style="border:none;font-size:12px;padding:8px 14px;opacity:${o.status===s?1:0.45}" onclick="updateOrderStatus('${o.id}','${s}')">${s}</button>`).join('')}
+    ${overdue?`<span class="badge" style="background:#FFF5F5;color:var(--accent-red)">${Math.abs(du)} days overdue</span>`:''}
+  </div>
+
+  <div class="grid-2">
+    <div>
+      <div class="card" style="margin-bottom:20px">
+        <div class="card-title">Jewellery Items (${o.items.length})</div>
+        <div class="photo-grid">
+          ${o.items.map((it,i)=>`<div class="photo-cell" onclick="openPhotoViewer('${o.id}',${i})">
+            ${it.photo?`<img src="${it.photo}" alt="${escapeHtml(it.name)}">`:`<div style="display:flex;align-items:center;justify-content:center;height:100%;color:var(--gray)">${ICONS.camera}</div>`}
+            <div class="photo-meta"><div style="font-weight:600">${escapeHtml(it.name||'Item '+(i+1))}</div><div>${escapeHtml(it.weight||'')}</div></div>
+          </div>`).join('')}
+        </div>
+        ${o.items.map((it,i)=>`<div class="item-card" style="margin-top:14px">
+          <div class="item-card-head"><h4>${i+1}. ${escapeHtml(it.name||'Untitled')}</h4>${it.weight?`<span class="badge ready">${escapeHtml(it.weight)}</span>`:''}</div>
+          ${it.designDescription?`<div style="color:var(--gray-2);font-size:13px;line-height:1.6">${escapeHtml(it.designDescription)}</div>`:'<div style="color:var(--gray);font-size:12px">No design description</div>'}
+        </div>`).join('')}
+      </div>
+    </div>
+
+    <div>
+      <div class="card" style="margin-bottom:20px">
+        <div class="card-title">Customer</div>
+        <div style="display:flex;align-items:center;gap:12px;margin-bottom:14px">
+          <div class="user-avatar" style="width:44px;height:44px;font-size:16px">${escapeHtml((o.customerName||'?').charAt(0).toUpperCase())}</div>
+          <div><div style="font-weight:600;color:var(--navy);font-size:15px">${escapeHtml(o.customerName)}</div><div class="t-phone">${escapeHtml(o.customerPhone||'—')}</div></div>
+        </div>
+        <div class="detail-row"><span class="k">Address</span><span class="v" style="font-weight:400;text-align:right;max-width:60%">${escapeHtml(o.customerAddress||'—')}</span></div>
+      </div>
+
+      <div class="card" style="margin-bottom:20px">
+        <div class="card-title">Order &amp; Delivery</div>
+        <div class="detail-row"><span class="k">Order Date</span><span class="v">${fmtDate(o.orderDate)}</span></div>
+        <div class="detail-row"><span class="k">Expected Delivery</span><span class="v" style="color:${overdue?'var(--accent-red)':'var(--navy)'}">${fmtDate(o.expectedDeliveryDate)}${overdue?' ('+Math.abs(du)+'d overdue)':du===0?' (today)':''}</span></div>
+        <div class="detail-row"><span class="k">Status</span><span class="v"><span class="badge ${statusClass(o.status)}">${o.status}</span></span></div>
+        <div class="detail-row"><span class="k">Items</span><span class="v">${o.items.length}</span></div>
+        ${o.notes?`<div class="detail-row"><span class="k">Notes</span><span class="v" style="font-weight:400;text-align:right;max-width:60%">${escapeHtml(o.notes)}</span></div>`:''}
+      </div>
+
+      <div class="card">
+        <div class="card-title">Payment</div>
+        <div class="detail-row"><span class="k">Total Amount</span><span class="v">${fmtMoney(o.totalAmount)}</span></div>
+        <div class="detail-row"><span class="k">Advance Paid</span><span class="v" style="color:var(--green-dark)">${fmtMoney(o.advanceAmount)}</span></div>
+        <div class="detail-row"><span class="k">Remaining Balance</span><span class="v" style="color:var(--accent-red);font-size:16px">${fmtMoney(o.remainingAmount)}</span></div>
+        <div style="margin-top:14px">
+          <div class="alloc-bar"><span style="width:${o.totalAmount?Math.min(100,o.advanceAmount/o.totalAmount*100):0}%;background:var(--green-dark)"></span><span style="width:${o.totalAmount?Math.max(0,o.remainingAmount/o.totalAmount*100):0}%;background:var(--accent-red)"></span></div>
+          <div class="alloc-legend"><span><span class="dot" style="background:var(--green-dark)"></span>Paid ${o.totalAmount?Math.round(o.advanceAmount/o.totalAmount*100):0}%</span><span><span class="dot" style="background:var(--accent-red)"></span>Due ${o.totalAmount?Math.round(o.remainingAmount/o.totalAmount*100):0}%</span></div>
+        </div>
+        <button class="btn btn-outline" style="width:100%;margin-top:16px;justify-content:center" onclick="openPaymentModal('${o.id}')">${ICONS.edit}<span>Edit Payment</span></button>
+      </div>
+    </div>
+  </div>`;
+}
+function wireOrderDetail(id){
+  // no dynamic wiring needed beyond buttons inline
+}
+function updateOrderStatus(id,status){
+  const o=Store.findOrder(id);if(!o)return;
+  Store.updateOrder(id,{status:status});
+  if(status==='Delivered')Store.updateOrder(id,{remainingAmount:Math.max(0,o.remainingAmount)});
+  toast('Status updated to '+status);
+  navigate('orderdetail',id);
+}
+function openStatusModal(id){
+  const o=Store.findOrder(id);if(!o)return;
+  openModal({
+    title:'Update Order Status',
+    body:`<div style="display:flex;flex-direction:column;gap:10px">
+      ${['Pending','In Progress','Ready','Delivered'].map(s=>`<button class="btn ${o.status===s?'btn-orange':'btn-ghost'}" style="justify-content:flex-start;width:100%" onclick="updateOrderStatus('${id}','${s}');closeModal()">
+        <span class="badge ${statusClass(s)}"></span><span>${s}</span>${o.status===s?'<span style="margin-left:auto;font-size:11px">(current)</span>':''}
+      </button>`).join('')}
+      <div class="hint" style="margin-top:8px">Updating to "Delivered" marks the order complete but keeps it for future reference.</div>
+    </div>`
+  });
+}
+function openPaymentModal(id){
+  const o=Store.findOrder(id);if(!o)return;
+  openModal({
+    title:'Edit Payment Details',
+    body:`<div class="form-grid">
+      <div class="form-field full"><label>Total Amount</label><input type="number" id="pm_total" min="0" step="0.01" value="${o.totalAmount}"></div>
+      <div class="form-field full"><label>Advance Payment</label><input type="number" id="pm_advance" min="0" step="0.01" value="${o.advanceAmount}"></div>
+      <div class="form-field full"><label>Remaining Balance (auto)</label><input type="text" id="pm_remaining" value="${fmtMoney(o.remainingAmount)}" readonly style="background:var(--input-bg);font-weight:600;color:var(--accent-red)"></div>
+    </div>`,
+    footer:`<button class="btn btn-ghost" onclick="closeModal()">Cancel</button><button class="btn btn-orange" onclick="savePayment('${id}')">Save Payment</button>`
+  });
+  const t=document.getElementById('pm_total'),a=document.getElementById('pm_advance'),r=document.getElementById('pm_remaining');
+  const upd=()=>r.value=fmtMoney(Math.max(0,(parseFloat(t.value)||0)-(parseFloat(a.value)||0)));
+  t.addEventListener('input',upd);a.addEventListener('input',upd);
+}
+function savePayment(id){
+  const t=parseFloat(document.getElementById('pm_total').value)||0;
+  const a=parseFloat(document.getElementById('pm_advance').value)||0;
+  Store.updateOrder(id,{totalAmount:t,advanceAmount:a,remainingAmount:Math.max(0,t-a)});
+  toast('Payment updated');closeModal();navigate('orderdetail',id);
+}
+function openPhotoViewer(orderId,idx){
+  const o=Store.findOrder(orderId);if(!o||!o.items[idx])return;
+  const it=o.items[idx];
+  openModal({
+    title:it.name||'Item '+(idx+1),
+    body:`<div style="text-align:center">
+      ${it.photo?`<img src="${it.photo}" style="width:100%;border-radius:12px;margin-bottom:14px" alt="${escapeHtml(it.name)}">`:`<div class="empty"><h4>No photo</h4></div>`}
+      ${it.weight?`<div style="margin-bottom:8px"><span class="badge ready">${escapeHtml(it.weight)}</span></div>`:''}
+      ${it.designDescription?`<div style="color:var(--gray-2);font-size:13px;line-height:1.6;text-align:left;background:var(--input-bg);padding:14px;border-radius:10px">${escapeHtml(it.designDescription)}</div>`:''}
+    </div>`,
+    size:'lg'
+  });
+}
+
+/* ============ PAYMENTS ============ */
+let payFilter='all';
+function renderPayments(){
+  const orders=Store.orders;
+  const totalRev=orders.reduce((s,o)=>s+(+o.totalAmount||0),0);
+  const adv=orders.reduce((s,o)=>s+(+o.advanceAmount||0),0);
+  const rem=orders.reduce((s,o)=>s+(+o.remainingAmount||0),0);
+  const deliveredRev=orders.filter(o=>o.status==='Delivered').reduce((s,o)=>s+(+o.totalAmount||0),0);
+  const stat=(l,v,col,icon)=>`<div class="stat-card"><div class="stat-top"><div class="stat-icon-box ${col}">${icon}</div></div><div class="stat-label">${l}</div><div class="stat-value">${fmtMoney(v)}</div></div>`;
+  const list=orders.filter(o=>payFilter==='due'?o.remainingAmount>0:payFilter==='paid'?o.remainingAmount<=0:true);
+  return `
+  <div class="page-head"><div><div class="page-title">Payments</div><div class="page-sub">Track advance payments &amp; remaining balances</div></div></div>
+  <div class="stats-row">
+    ${stat('Total Revenue',totalRev,'orange',ICONS['Total Orders'])}
+    ${stat('Advance Received',adv,'green',ICONS['Ready'])}
+    ${stat('Outstanding Balance',rem,'red',ICONS['Overdue'])}
+    ${stat('Delivered Revenue',deliveredRev,'navy',ICONS['Delivered'])}
+  </div>
+  <div class="filter-bar">
+    <div class="seg" id="paySeg">
+      <button class="${payFilter==='all'?'active':''}" data-f="all">All</button>
+      <button class="${payFilter==='due'?'active':''}" data-f="due">Outstanding</button>
+      <button class="${payFilter==='paid'?'active':''}" data-f="paid">Fully Paid</button>
+    </div>
+    <div class="stat-meta">${list.length} orders</div>
+  </div>
+  <div class="card" style="padding:0">
+    <div class="table-wrap">
+      <table class="data pay-tbl">
+        <thead><tr><th>Order ID</th><th>Customer</th><th>Status</th><th>Total</th><th>Advance</th><th>Balance</th><th style="text-align:right">Actions</th></tr></thead>
+        <tbody>
+          ${list.length?list.map(o=>`<tr>
+            <td class="t-id" style="cursor:pointer" onclick="navigate('orderdetail','${o.id}')">${o.id}</td>
+            <td><div class="t-customer">${escapeHtml(o.customerName)}</div><div class="t-phone">${escapeHtml(o.customerPhone||'')}</div></td>
+            <td><span class="badge ${statusClass(o.status)}">${o.status}</span></td>
+            <td class="t-money">${fmtMoney(o.totalAmount)}</td>
+            <td class="t-money" style="color:var(--green-dark)">${fmtMoney(o.advanceAmount)}</td>
+            <td class="t-money" style="color:${o.remainingAmount>0?'var(--accent-red)':'var(--green-dark)'}">${fmtMoney(o.remainingAmount)}</td>
+            <td style="text-align:right"><button class="btn btn-ghost btn-icon" title="Edit payment" onclick="openPaymentModal('${o.id}')">${ICONS.edit}</button></td>
+          </tr>`).join(''):`<tr><td colspan="7"><div class="empty"><h4>No matching orders</h4></div></td></tr>`}
+        </tbody>
+      </table>
+    </div>
+  </div>`;
+}
+function wirePayments(){
+  const seg=document.getElementById('paySeg');
+  if(seg)seg.querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>{
+    payFilter=b.dataset.f;seg.querySelectorAll('button').forEach(x=>x.classList.toggle('active',x===b));
+    document.getElementById('viewRoot').innerHTML=renderPayments();wirePayments();updateBadges();
+  }));
+}
+
+/* ============ DELIVERIES ============ */
+function renderDeliveries(){
+  const active=Store.orders.filter(o=>o.status!=='Delivered');
+  const overdue=active.filter(o=>daysUntil(o.expectedDeliveryDate)<0).sort((a,b)=>new Date(a.expectedDeliveryDate)-new Date(b.expectedDeliveryDate));
+  const upcoming=active.filter(o=>{const d=daysUntil(o.expectedDeliveryDate);return d>=0&&d<=7;}).sort((a,b)=>new Date(a.expectedDeliveryDate)-new Date(b.expectedDeliveryDate));
+  const ready=active.filter(o=>o.status==='Ready');
+  const later=active.filter(o=>daysUntil(o.expectedDeliveryDate)>7).sort((a,b)=>new Date(a.expectedDeliveryDate)-new Date(b.expectedDeliveryDate));
+  const dlItem=(o)=>{const d=new Date(o.expectedDeliveryDate);const du=daysUntil(o.expectedDeliveryDate);const urgent=du<0;
+    return `<div class="delivery-item ${urgent?'urgent':''}">
+      <div class="delivery-date"><div class="d">${d.getDate()}</div><div class="m">${d.toLocaleDateString('en',{month:'short'})}</div></div>
+      <div class="delivery-info"><div class="name">${escapeHtml(o.customerName)}</div><div class="meta">${o.id} · ${o.items.length} item(s) · ${escapeHtml(o.status)}${urgent?' · '+Math.abs(du)+'d overdue':du===0?' · due today':' · in '+du+'d'}</div></div>
+      <div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px">
+        <div class="delivery-amt">${fmtMoney(o.remainingAmount)}<div class="stat-meta">balance</div></div>
+        <div style="display:flex;gap:6px">
+          <button class="btn btn-ghost btn-sm" onclick="navigate('orderdetail','${o.id}')">View</button>
+          <button class="btn btn-orange btn-sm" onclick="updateOrderStatus('${o.id}','Delivered')">Mark Delivered</button>
+        </div>
+      </div>
+    </div>`;};
+  const block=(title,list,emptyMsg)=>`<div class="card" style="margin-bottom:20px">
+    <div class="card-head"><div class="card-title" style="margin:0">${title}</div><div class="stat-meta">${list.length}</div></div>
+    <div class="delivery-list">${list.length?list.map(dlItem).join(''):`<div class="empty"><h4>${emptyMsg}</h4></div>`}</div>
+  </div>`;
+  return `
+  <div class="page-head"><div><div class="page-title">Deliveries</div><div class="page-sub">Track pending &amp; upcoming deliveries</div></div>
+    <div class="page-actions"><button class="btn btn-outline" onclick="navigate('orders')">${ICONS.eye}<span>All Orders</span></button></div>
+  </div>
+  ${block('Overdue ('+overdue.length+')',overdue,'No overdue deliveries')}
+  ${block('Due in next 7 days',upcoming,'Nothing due this week')}
+  ${block('Ready for delivery',ready,'Nothing ready yet')}
+  ${block('Upcoming (later)',later,'No future deliveries scheduled')}`;
+}
+function wireDeliveries(){}
+
+/* ============ REPORTS ============ */
+let repRange='3M';
+function renderReports(){
+  const orders=Store.orders;
+  const counts={Pending:0,'In Progress':0,Ready:0,Delivered:0};
+  const amt={Pending:0,'In Progress':0,Ready:0,Delivered:0};
+  orders.forEach(o=>{counts[o.status]=(counts[o.status]||0)+1;amt[o.status]=(amt[o.status]||0)+(+o.totalAmount||0);});
+  const totalOrders=orders.length||1;
+  const totalAmt=Object.values(amt).reduce((a,b)=>a+b,0)||1;
+  const barRow=(label,c,a,col)=>`<div style="display:flex;align-items:center;gap:12px;margin-bottom:10px">
+    <div style="width:90px;font-size:12px;color:var(--gray-2)">${label}</div>
+    <div style="flex:1;height:22px;background:var(--input-bg);border-radius:6px;overflow:hidden;position:relative">
+      <div style="height:100%;width:${(c/totalOrders*100).toFixed(1)}%;background:${col};border-radius:6px;transition:width .4s"></div>
+    </div>
+    <div style="width:60px;font-size:12px;font-weight:600;text-align:right">${c} · ${fmtMoney(a)}</div>
+  </div>`;
+  const trend=repRange==='7D'?revenueByDay(7):repRange==='3M'?revenueByDay(90):revenueByDay(30);
+  // top customers by value
+  const custMap={};
+  orders.forEach(o=>{const id=o.customerId||o.customerName;if(!custMap[id])custMap[id]={name:o.customerName,count:0,total:0};custMap[id].count++;custMap[id].total+=+o.totalAmount||0;});
+  const topCust=Object.values(custMap).sort((a,b)=>b.total-a.total).slice(0,5);
+  return `
+  <div class="page-head"><div><div class="page-title">Reports</div><div class="page-sub">Business insights &amp; analytics</div></div></div>
+  <div class="grid-2">
+    <div>
+      <div class="card" style="margin-bottom:20px">
+        <div class="card-head"><div class="card-title" style="margin:0">Revenue Trend</div>
+          <div class="seg" id="repRangeSeg">
+            <button class="${repRange==='7D'?'active':''}" data-r="7D">7D</button>
+            <button class="${repRange==='1M'?'active':''}" data-r="1M">1M</button>
+            <button class="${repRange==='3M'?'active':''}" data-r="3M">3M</button>
+          </div>
+        </div>
+        ${areaChart(trend,{h:200})}
+        <div class="stat-meta" style="margin-top:8px">Daily revenue (in thousands)</div>
+      </div>
+      <div class="card">
+        <div class="card-title">Top Customers by Order Value</div>
+        <div class="table-wrap"><table class="data"><thead><tr><th>Customer</th><th>Orders</th><th>Total Value</th></tr></thead>
+          <tbody>${topCust.length?topCust.map(c=>`<tr><td class="t-customer">${escapeHtml(c.name)}</td><td>${c.count}</td><td class="t-money">${fmtMoney(c.total)}</td></tr>`).join(''):`<tr><td colspan="3"><div class="empty"><h4>No data</h4></div></td></tr>`}</tbody>
+        </table></div>
+      </div>
+    </div>
+    <div>
+      <div class="card" style="margin-bottom:20px">
+        <div class="card-title">Orders by Status</div>
+        ${barRow('Pending',counts.Pending,amt.Pending,'#F7931A')}
+        ${barRow('In Progress',counts['In Progress'],amt['In Progress'],'#3B82F6')}
+        ${barRow('Ready',counts.Ready,amt.Ready,'#05C169')}
+        ${barRow('Delivered',counts.Delivered,amt.Delivered,'#9B51E0')}
+      </div>
+      <div class="card">
+        <div class="card-title">Summary</div>
+        <div class="detail-row"><span class="k">Total Orders</span><span class="v">${orders.length}</span></div>
+        <div class="detail-row"><span class="k">Total Revenue</span><span class="v">${fmtMoney(totalAmt)}</span></div>
+        <div class="detail-row"><span class="k">Avg Order Value</span><span class="v">${fmtMoney(orders.length?totalAmt/orders.length:0)}</span></div>
+        <div class="detail-row"><span class="k">Total Items</span><span class="v">${orders.reduce((s,o)=>s+o.items.length,0)}</span></div>
+        <div class="detail-row"><span class="k">Customers</span><span class="v">${Store.customers.length}</span></div>
+        <div class="detail-row"><span class="k">Delivery Rate</span><span class="v">${orders.length?Math.round(counts.Delivered/orders.length*100):0}%</span></div>
+      </div>
+    </div>
+  </div>`;
+}
+function wireReports(){
+  const seg=document.getElementById('repRangeSeg');
+  if(seg)seg.querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>{repRange=b.dataset.r;document.getElementById('viewRoot').innerHTML=renderReports();wireReports();}));
+}
+
+/* ============ SETTINGS ============ */
+function renderSettings(){
+  const s=Store.settings;
+  return `
+  <div class="page-head"><div><div class="page-title">Settings</div><div class="page-sub">Business info, admin access &amp; data management</div></div></div>
+  <div style="display:flex;flex-direction:column;gap:20px">
+    <div class="card">
+      <div class="card-title">Business / Shop Information</div>
+      <div class="form-grid">
+        <div class="form-field full"><label>Shop / Business Name</label><input id="set_shopName" value="${escapeHtml(s.shopName)}"></div>
+        <div class="form-field"><label>Contact Phone</label><input id="set_shopPhone" value="${escapeHtml(s.shopPhone||'')}"></div>
+        <div class="form-field"><label>Currency Symbol</label><input id="set_currency" value="${escapeHtml(s.currencySymbol||'₹')}" maxlength="3"></div>
+        <div class="form-field full"><label>Shop Address</label><textarea id="set_shopAddress">${escapeHtml(s.shopAddress||'')}</textarea></div>
+      </div>
+      <div class="form-actions"><button class="btn btn-orange" onclick="saveSettings()">${ICONS.edit}<span>Save Settings</span></button></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Admin Access</div>
+      <div class="form-grid">
+        <div class="form-field"><label>Username</label><input id="set_user" value="${escapeHtml(s.admin.username)}"></div>
+        <div class="form-field"><label>New Password</label><input type="password" id="set_pass" placeholder="Leave blank to keep current"></div>
+      </div>
+      <div class="form-actions"><button class="btn btn-orange" onclick="saveAdmin()">${ICONS.edit}<span>Update Credentials</span></button></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Data Management</div>
+      <div class="hint" style="margin-bottom:14px">Your data is stored locally in this browser. Export regularly to keep a backup. Use the same browser/account to access records across sessions.</div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap">
+        <button class="btn btn-outline" onclick="exportData()">${ICONS.upload}<span>Export Backup (JSON)</span></button>
+        <button class="btn btn-outline" onclick="document.getElementById('importInput').click()">${ICONS.report}<span>Import Backup</span></button>
+        <button class="btn btn-red" onclick="clearAllData()">${ICONS.trash}<span>Clear All Data</span></button>
+      </div>
+      <input type="file" id="importInput" accept="application/json" style="display:none">
+      <div style="margin-top:14px;padding:14px;background:var(--input-bg);border-radius:10px;font-size:12px;color:var(--gray-2)">
+        Records: ${Store.customers.length} customers · ${Store.orders.length} orders · ${Store.orders.reduce((s,o)=>s+o.items.length,0)} jewellery items
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">About JewelCraft</div>
+      <div style="color:var(--gray-2);line-height:1.7;font-size:13px">
+        JewelCraft is a digital jewellery job work &amp; order record management system. It replaces manual registers with a centralized, mobile-friendly record system for customers, orders, photographs, payments and deliveries. All data stays in your browser unless you export it.
+      </div>
+    </div>
+  </div>`;
+}
+function wireSettings(){
+  const ii=document.getElementById('importInput');
+  if(ii)ii.addEventListener('change',e=>{if(e.target.files[0])importData(e.target.files[0]);});
+}
+function saveSettings(){
+  Store.settings.shopName=document.getElementById('set_shopName').value.trim()||'JewelCraft';
+  Store.settings.shopPhone=document.getElementById('set_shopPhone').value.trim();
+  Store.settings.shopAddress=document.getElementById('set_shopAddress').value.trim();
+  Store.settings.currencySymbol=document.getElementById('set_currency').value.trim()||'₹';
+  Store.save();
+  toast('Settings saved');
+  document.getElementById('userName').textContent=Store.settings.shopName;
+  document.getElementById('userAvatar').textContent=(Store.settings.shopName||'A').charAt(0).toUpperCase();
+}
+function saveAdmin(){
+  const u=document.getElementById('set_user').value.trim();
+  const p=document.getElementById('set_pass').value;
+  if(!u){toast('Username required','error');return;}
+  if(p&&p.length<4){toast('Password must be at least 4 characters','error');return;}
+  Store.settings.admin.username=u;
+  if(p)Store.settings.admin.password=p;
+  Store.save();
+  toast('Admin credentials updated');
+}
+function exportData(){
+  const data=JSON.stringify(Store.data,null,2);
+  const blob=new Blob([data],{type:'application/json'});
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement('a');
+  a.href=url;a.download='jewelcraft-backup-'+todayStr()+'.json';
+  document.body.appendChild(a);a.click();a.remove();
+  URL.revokeObjectURL(url);
+  toast('Backup exported');
+}
+function importData(file){
+  const reader=new FileReader();
+  reader.onload=e=>{
+    try{
+      const d=JSON.parse(e.target.result);
+      if(!d.customers||!d.orders)throw new Error('Invalid file');
+      if(!confirm('Importing will replace all current data. Continue?'))return;
+      Store.data=d;if(!Store.data.settings)Store.data.settings={shopName:'JewelCraft',currencySymbol:'₹',admin:{username:'admin',password:'admin123'}};
+      Store.save();
+      toast('Data imported');navigate('dashboard');
+    }catch(err){toast('Invalid backup file','error');}
+  };
+  reader.readAsText(file);
+}
+function clearAllData(){
+  if(!confirm('Delete ALL customers, orders and settings? This cannot be undone.'))return;
+  if(!confirm('Are you absolutely sure? Type-confirm: this will wipe everything.'))return;
+  localStorage.removeItem(Store.KEY);
+  Store.data=null;Store.load();
+  toast('All data cleared');navigate('dashboard');
+}
+
+/* ============ HELP ============ */
+function renderHelp(){
+  const step=(n,title,desc)=>`<div style="display:flex;gap:14px;margin-bottom:18px">
+    <div style="width:34px;height:34px;border-radius:50%;background:var(--primary-grad);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;flex-shrink:0;box-shadow:var(--shadow-orange)">${n}</div>
+    <div><div style="font-weight:600;color:var(--navy);margin-bottom:2px">${title}</div><div style="color:var(--gray-2);font-size:13px;line-height:1.6">${desc}</div></div>
+  </div>`;
+  return `
+  <div class="page-head"><div><div class="page-title">Help &amp; About</div><div class="page-sub">How to use JewelCraft</div></div></div>
+  <div class="grid-2">
+    <div class="card">
+      <div class="card-title">Quick Start Workflow</div>
+      ${step(1,'Add a Customer','Go to Customers → Add Customer. Enter name, phone, address and type (Customer / Dealer / Shopkeeper).')}
+      ${step(2,'Create an Order','Go to New Order, select the customer, then add jewellery items. Each item has its own name, weight, design description and photo.')}
+      ${step(3,'Capture Photographs','Use "Capture Photo" to open your phone camera, or "Upload Photo" to pick an existing image. Photos are stored against their item.')}
+      ${step(4,'Enter Payment','Set total amount and advance payment. The remaining balance is calculated automatically.')}
+      ${step(5,'Save &amp; Print Receipt','Save the order, then generate a printable job card / receipt for the customer.')}
+      ${step(6,'Track Status','Update each order from Pending → In Progress → Ready → Delivered as work progresses.')}
+      ${step(7,'Search &amp; Deliver','Search orders by ID, customer or phone. Check Deliveries for upcoming and overdue items.')}
+    </div>
+    <div>
+      <div class="card" style="margin-bottom:20px">
+        <div class="card-title">Features</div>
+        <ul style="list-style:none;color:var(--gray-2);font-size:13px;line-height:2">
+          <li>✓ Customer, dealer &amp; shopkeeper management</li>
+          <li>✓ Multiple jewellery items per order</li>
+          <li>✓ Camera capture &amp; photo upload</li>
+          <li>✓ Order status tracking</li>
+          <li>✓ Automatic remaining balance calculation</li>
+          <li>✓ Printable job card / receipt</li>
+          <li>✓ Search by order ID, customer, phone</li>
+          <li>✓ Filter by status &amp; payment</li>
+          <li>✓ Delivery &amp; overdue tracking</li>
+          <li>✓ Reports &amp; analytics</li>
+          <li>✓ Mobile, tablet &amp; desktop responsive</li>
+          <li>✓ Data export &amp; backup</li>
+        </ul>
+      </div>
+      <div class="card">
+        <div class="card-title">Tips</div>
+        <div style="color:var(--gray-2);font-size:13px;line-height:1.8">
+          • Use the top search bar to quickly find any order or customer.<br>
+          • Photos are compressed automatically to save space.<br>
+          • Export a backup regularly from Settings → Data Management.<br>
+          • The same browser keeps your records across visits; export &amp; import to move between devices.
+        </div>
+      </div>
+    </div>
+  </div>`;
+}
+
+/* ============ RECEIPT / JOB CARD PRINT ============ */
+function printReceipt(id){
+  const o=Store.findOrder(id);if(!o){toast('Order not found','error');return;}
+  const s=Store.settings;
+  const itemsRows=o.items.map((it,i)=>`<tr>
+    <td style="padding:8px;border:1px solid #ddd;text-align:center">${i+1}</td>
+    <td style="padding:8px;border:1px solid #ddd">${escapeHtml(it.name||'—')}${it.photo?`<br><img src="${it.photo}" style="width:70px;height:70px;object-fit:cover;border-radius:6px;margin-top:6px">`:''}</td>
+    <td style="padding:8px;border:1px solid #ddd">${escapeHtml(it.weight||'—')}</td>
+    <td style="padding:8px;border:1px solid #ddd">${escapeHtml(it.designDescription||'—')}</td>
+  </tr>`).join('');
+  const html=`
+  <div style="font-family:Poppins,Arial,sans-serif;color:#1B2559;max-width:720px;margin:0 auto;padding:24px">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;border-bottom:3px solid #F7931A;padding-bottom:14px;margin-bottom:18px">
+      <div>
+        <div style="font-size:22px;font-weight:700;color:#1B2559">${escapeHtml(s.shopName||'JewelCraft')}</div>
+        <div style="font-size:12px;color:#666">${escapeHtml(s.shopAddress||'')}${s.shopPhone?' · '+escapeHtml(s.shopPhone):''}</div>
+      </div>
+      <div style="text-align:right">
+        <div style="font-size:14px;font-weight:600;color:#F7931A;text-transform:uppercase;letter-spacing:1px">Job Card / Receipt</div>
+        <div style="font-size:12px;color:#666;margin-top:4px">Order ID: <b>${o.id}</b></div>
+      </div>
+    </div>
+    <div style="display:flex;gap:24px;margin-bottom:18px">
+      <div style="flex:1">
+        <div style="font-size:11px;color:#999;text-transform:uppercase;font-weight:600;margin-bottom:4px">Customer</div>
+        <div style="font-weight:600">${escapeHtml(o.customerName)}</div>
+        <div style="font-size:13px;color:#555">${escapeHtml(o.customerPhone||'')}</div>
+        <div style="font-size:12px;color:#777">${escapeHtml(o.customerAddress||'')}</div>
+      </div>
+      <div style="flex:1">
+        <div style="font-size:11px;color:#999;text-transform:uppercase;font-weight:600;margin-bottom:4px">Order Details</div>
+        <div style="font-size:13px">Order Date: <b>${fmtDate(o.orderDate)}</b></div>
+        <div style="font-size:13px">Expected Delivery: <b>${fmtDate(o.expectedDeliveryDate)}</b></div>
+        <div style="font-size:13px">Status: <b>${escapeHtml(o.status)}</b></div>
+      </div>
+    </div>
+    <table style="width:100%;border-collapse:collapse;font-size:13px;margin-bottom:18px">
+      <thead><tr style="background:#F5F7FA">
+        <th style="padding:8px;border:1px solid #ddd;text-align:center;width:40px">#</th>
+        <th style="padding:8px;border:1px solid #ddd;text-align:left">Jewellery Item</th>
+        <th style="padding:8px;border:1px solid #ddd;text-align:left;width:90px">Weight</th>
+        <th style="padding:8px;border:1px solid #ddd;text-align:left">Design Description</th>
+      </tr></thead>
+      <tbody>${itemsRows}</tbody>
+    </table>
+    <div style="display:flex;justify-content:flex-end;margin-bottom:24px">
+      <table style="border-collapse:collapse;font-size:14px;min-width:280px">
+        <tr><td style="padding:8px 16px;color:#666">Total Amount</td><td style="padding:8px 16px;font-weight:700;text-align:right">${fmtMoney(o.totalAmount)}</td></tr>
+        <tr><td style="padding:8px 16px;color:#666">Advance Paid</td><td style="padding:8px 16px;font-weight:700;text-align:right;color:#27AE60">${fmtMoney(o.advanceAmount)}</td></tr>
+        <tr style="background:#FFF5F5"><td style="padding:10px 16px;color:#1B2559;font-weight:600">Remaining Balance</td><td style="padding:10px 16px;font-weight:700;text-align:right;color:#D7263D;font-size:16px">${fmtMoney(o.remainingAmount)}</td></tr>
+      </table>
+    </div>
+    ${o.notes?`<div style="background:#F5F7FA;padding:12px;border-radius:8px;margin-bottom:24px"><b>Notes:</b> ${escapeHtml(o.notes)}</div>`:''}
+    <div style="display:flex;justify-content:space-between;margin-top:36px">
+      <div style="text-align:center"><div style="border-top:1px solid #999;width:160px;padding-top:6px;font-size:12px;color:#777">Customer Signature</div></div>
+      <div style="text-align:center"><div style="border-top:1px solid #999;width:160px;padding-top:6px;font-size:12px;color:#777">Authorised Signature</div></div>
+    </div>
+    <div style="text-align:center;font-size:10px;color:#aaa;margin-top:24px;border-top:1px solid #eee;padding-top:10px">
+      Generated by JewelCraft on ${nowStr()}
+    </div>
+  </div>`;
+  document.getElementById('printArea').innerHTML=html;
+  setTimeout(()=>{window.print();},100);
+}
+
+/* ============ EXTRA INIT ============ */
+document.addEventListener('DOMContentLoaded',()=>{
+  wirePhotoInputs();
+});
+/*__APP_JS_END__*/
+</script>
+</body>
+</html>

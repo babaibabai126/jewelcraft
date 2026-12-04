@@ -1,0 +1,17 @@
+# Secrets & local config — never commit
+.env
+.env.*
+*.key
+*.pem
+
+# Sandbox-only directories (not part of the deployed app)
+skills/
+upload/
+scripts/
+download/
+node_modules/
+
+# Build / temp artifacts
+/tmp/
+*.log
+.DS_Store
