@@ -619,7 +619,7 @@ const Store = {
   load(){
     try{
       const raw=localStorage.getItem(this.KEY);
-      if(raw){this.data=JSON.parse(raw);return;}
+      if(raw){this.data=JSON.parse(raw);this.migrate();return;}
     }catch(e){console.warn('DB load failed',e);}
     this.data={customers:[],orders:[],settings:{
       shopName:'JewelCraft',
@@ -627,10 +627,35 @@ const Store = {
       shopPhone:'',
       currency:'₹',
       admin:{username:'admin',password:'admin123'},
-      currencySymbol:'₹'
+      currencySymbol:'₹',
+      goldRate24k:7500,   // ₹ per gram — 24K gold (editable in Settings)
+      goldRate22k:6875,   // ₹ per gram — 22K gold (editable in Settings)
+      barWeight:10        // grams per "bar" (standard TT bar = 10g; editable in Settings)
     }};
     this.seed();
     this.save();
+  },
+  migrate(){
+    if(!this.data)return;
+    if(!this.data.settings)this.data.settings={shopName:'JewelCraft',currencySymbol:'₹',admin:{username:'admin',password:'admin123'}};
+    const s=this.data.settings;
+    if(s.goldRate24k==null)s.goldRate24k=7500;
+    if(s.goldRate22k==null)s.goldRate22k=6875;
+    if(s.barWeight==null)s.barWeight=10;
+    if(s.currencySymbol==null)s.currencySymbol='₹';
+    if(!s.admin)s.admin={username:'admin',password:'admin123'};
+    let changed=false;
+    (this.data.orders||[]).forEach(o=>{
+      if(!o.payments){
+        o.payments=[];
+        if(+o.advanceAmount>0)o.payments.push({id:uid('PAY'),method:'cash',amount:+o.advanceAmount,label:'Advance (cash)',date:o.orderDate||todayStr()});
+        changed=true;
+      }
+      const adv=(o.payments||[]).reduce((a,p)=>a+(+(p.amount)||0),0);
+      o.advanceAmount=adv;
+      o.remainingAmount=Math.max(0,(+o.totalAmount||0)-adv);
+    });
+    if(changed)this.save();
   },
   save(){try{localStorage.setItem(this.KEY,JSON.stringify(this.data));}catch(e){toast('Storage full — please delete old records','error');}},
   get customers(){return this.data.customers;},
@@ -756,22 +781,33 @@ function closeModal(){document.getElementById('modalRoot').innerHTML='';}
 /* ============ AUTH ============ */
 const Auth={
   SESSION_KEY:'jewelcraft_session',
+  SESSION_TTL:365*86400000, // keep login for 365 days of inactivity (sliding)
   login(user,pass){
     const a=Store.settings.admin;
     if(user.trim()===a.username && pass===a.password){
-      sessionStorage.setItem(this.SESSION_KEY,'1');
+      localStorage.setItem(this.SESSION_KEY,JSON.stringify({t:Date.now()}));
       return true;
     }
     return false;
   },
-  isAuth(){return sessionStorage.getItem(this.SESSION_KEY)==='1';},
-  logout(){sessionStorage.removeItem(this.SESSION_KEY);location.reload();}
+  isAuth(){
+    try{
+      const raw=localStorage.getItem(this.SESSION_KEY);
+      if(!raw)return false;
+      const s=JSON.parse(raw);
+      if(Date.now()-(s.t||0)>this.SESSION_TTL){ localStorage.removeItem(this.SESSION_KEY); return false; }
+      // sliding refresh — stays logged in as long as the app is used regularly
+      localStorage.setItem(this.SESSION_KEY,JSON.stringify({t:Date.now()}));
+      return true;
+    }catch(e){ try{localStorage.removeItem(this.SESSION_KEY);}catch(_){} return false; }
+  },
+  logout(){ localStorage.removeItem(this.SESSION_KEY); location.reload(); }
 };
 
 /* ============ ROUTER ============ */
-let currentView='dashboard';
-function navigate(view,arg){
-  currentView=view;
+let currentView='dashboard', currentArg=null, viewStack=[];
+function renderView(view,arg){
+  currentView=view; currentArg=arg||null;
   document.querySelectorAll('.nav-item').forEach(n=>{
     n.classList.toggle('active',n.dataset.view===view);
   });
@@ -798,6 +834,29 @@ function navigate(view,arg){
   document.getElementById('backdrop').classList.remove('show');
   window.scrollTo(0,0);
 }
+function navigate(view,arg){
+  const a=arg||null;
+  viewStack.push({view,arg:a});
+  try{ history.pushState({vi:viewStack.length-1,view,arg:a},''); }catch(e){}
+  renderView(view,a);
+}
+// first view after login — replaces the page-load history entry instead of adding one
+function gotoInitial(view,arg){
+  const a=arg||null;
+  viewStack=[{view,arg:a}];
+  try{ history.replaceState({vi:0,view,arg:a},''); }catch(e){}
+  renderView(view,a);
+}
+// Browser / device Back button → previous menu (not logout). At the root menu, Back exits the app
+// (login persists in localStorage, so reopening stays signed in).
+window.addEventListener('popstate',()=>{
+  try{ closeModal(); }catch(_){}
+  if(viewStack.length>1){
+    viewStack.pop();
+    const prev=viewStack[viewStack.length-1];
+    renderView(prev.view,prev.arg);
+  }
+});
 
 function afterRender(view,arg){
   if(view==='dashboard')wireDashboard();
@@ -878,7 +937,7 @@ function showApp(){
   document.getElementById('userName').textContent=Store.settings.shopName||'Admin';
   document.getElementById('userAvatar').textContent=(Store.settings.shopName||'A').charAt(0).toUpperCase();
   wireShell();
-  navigate('dashboard');
+  gotoInitial('dashboard');
 }
 
 /* ============ INIT ============ */
@@ -1269,6 +1328,103 @@ function deleteOrder(id){
 let _editOrderId=null;
 function editOrder(id){_editOrderId=id;document.getElementById('viewRoot').innerHTML=renderOrderForm(id);wireOrderForm(id);}
 
+/* ============ PAYMENTS (cash + gold) ============ */
+// Payment entry shapes:
+//   cash : {id,method:'cash',amount,label,date}
+//   gold : {id,method:'gold',amount(=goldValue),goldUnit('gm'|'bar'),goldWeight(qty),goldPurity('22k'|'24k'),label,date}
+// order.advanceAmount = sum of all entry amounts (cash + gold cash-equivalent value)
+let PE_SRC=null; // payment editor source: draft (order form) or payDraft (payment modal)
+let payDraft=null; // temp copy used by the Edit Payment modal
+
+function goldSettings(){const s=Store.settings||{};return {r24:+(s.goldRate24k||0),r22:+(s.goldRate22k||0),bar:+(s.barWeight||10)};}
+function goldGrams(unit,qty){const g=goldSettings();return (unit==='bar')?(+(qty||0))*(g.bar||10):(+(qty||0));}
+function goldValueOf(unit,qty,purity){const g=goldSettings();const rate=(purity==='24k')?g.r24:g.r22;return goldGrams(unit,qty)*rate;}
+function paymentsTotal(payments){return (payments||[]).reduce((s,p)=>s+(+(p.amount)||0),0);}
+function recomputeOrderPayment(o){if(!o)return o;(o.payments||[]).forEach(p=>{if(p.method==='gold')p.amount=goldValueOf(p.goldUnit,p.goldWeight,p.goldPurity);});o.advanceAmount=paymentsTotal(o.payments);o.remainingAmount=Math.max(0,(+o.totalAmount||0)-o.advanceAmount);return o;}
+function orderCashTotal(o){return (o.payments||[]).filter(p=>p.method==='cash').reduce((s,p)=>s+(+(p.amount)||0),0);}
+function orderGoldEntries(o){return (o.payments||[]).filter(p=>p.method==='gold');}
+function orderGoldValue(o){return orderGoldEntries(o).reduce((s,p)=>s+(+(p.amount)||0),0);}
+function orderGoldGrams(o){return orderGoldEntries(o).reduce((s,p)=>s+goldGrams(p.goldUnit,p.goldWeight),0);}
+function fmtGoldSummary(o){
+  const gs=orderGoldEntries(o);if(!gs.length)return '';
+  return gs.map(p=>{const gm=goldGrams(p.goldUnit,p.goldWeight);const qty=p.goldUnit==='bar'?((p.goldWeight||0)+' bar'):(gm+'g');return `${qty} ${p.goldPurity||'22k'}`;}).join(' + ');
+}
+
+/* ---- payments editor (renders into #paymentsContainer, edits PE_SRC.payments) ---- */
+function renderPaymentsEditor(){
+  const src=PE_SRC;const pays=src&&src.payments?src.payments:[];
+  if(!pays.length)return `<div class="empty" style="padding:16px"><h4>No payment recorded</h4><p>Add cash or gold received as advance payment.</p></div>`;
+  return pays.map((p,i)=>{
+    if(p.method==='gold'){
+      const val=goldValueOf(p.goldUnit,p.goldWeight,p.goldPurity);const gm=goldGrams(p.goldUnit,p.goldWeight);
+      return `<div class="pay-row" style="border:1px solid var(--border);border-radius:12px;padding:14px;margin-bottom:12px;background:linear-gradient(180deg,#FFFBF0,transparent)">
+        <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px">
+          <span class="badge" style="background:#FFF3CD;color:#9A6B00;border:none">GOLD</span>
+          <span style="font-size:13px;color:var(--gray-2)">${escapeHtml((p.goldPurity||'22k').toUpperCase())} · ${escapeHtml(p.goldUnit||'gm')}</span>
+          <span style="margin-left:auto;font-size:12px;color:var(--gray)">≈ ${gm}g</span>
+          <button type="button" class="btn btn-ghost btn-icon" title="Remove" onclick="removePayment(${i})" style="color:var(--accent-red)">${ICONS.trash}</button>
+        </div>
+        <div class="form-grid">
+          <div class="form-field"><label>Unit</label>
+            <select data-pay-idx="${i}" data-pay-field="goldUnit">
+              <option value="gm" ${p.goldUnit==='bar'?'':'selected'}>Gram (g)</option>
+              <option value="bar" ${p.goldUnit==='bar'?'selected':''}>Bar</option>
+            </select>
+          </div>
+          <div class="form-field"><label>Quantity</label><input type="number" min="0" step="0.001" data-pay-idx="${i}" data-pay-field="goldWeight" value="${p.goldWeight||''}" placeholder="0"></div>
+          <div class="form-field"><label>Purity</label>
+            <select data-pay-idx="${i}" data-pay-field="goldPurity">
+              <option value="22k" ${(p.goldPurity||'22k')==='22k'?'selected':''}>22K</option>
+              <option value="24k" ${p.goldPurity==='24k'?'selected':''}>24K</option>
+            </select>
+          </div>
+          <div class="form-field"><label>Value (auto)</label><input type="text" readonly data-pay-val="${i}" value="${fmtMoney(val)}" style="background:var(--input-bg);font-weight:600;color:var(--green-dark)"></div>
+        </div>
+      </div>`;
+    }
+    return `<div class="pay-row" style="border:1px solid var(--border);border-radius:12px;padding:14px;margin-bottom:12px">
+      <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px">
+        <span class="badge ready" style="border:none">CASH</span>
+        <span style="font-size:13px;color:var(--gray-2)">Cash payment</span>
+        <button type="button" class="btn btn-ghost btn-icon" title="Remove" onclick="removePayment(${i})" style="margin-left:auto;color:var(--accent-red)">${ICONS.trash}</button>
+      </div>
+      <div class="form-field"><label>Amount</label><input type="number" min="0" step="0.01" data-pay-idx="${i}" data-pay-field="amount" value="${p.amount||0}" placeholder="0.00"></div>
+    </div>`;
+  }).join('');
+}
+function wirePaymentsEditor(){
+  const pc=document.getElementById('paymentsContainer');if(!pc)return;
+  const recompute=()=>{
+    pc.querySelectorAll('[data-pay-idx]').forEach(el=>{
+      const i=+el.dataset.payIdx,f=el.dataset.payField;const p=PE_SRC&&PE_SRC.payments&&PE_SRC.payments[i];
+      if(!p)return;
+      if(f==='amount'||f==='goldWeight')p[f]=parseFloat(el.value)||0;else p[f]=el.value;
+    });
+    (PE_SRC.payments||[]).forEach(p=>{if(p.method==='gold')p.amount=goldValueOf(p.goldUnit,p.goldWeight,p.goldPurity);});
+    recomputeOrderPayment(PE_SRC);updatePaymentsTotals();
+  };
+  pc.addEventListener('input',recompute);
+  pc.addEventListener('change',recompute);
+}
+function updatePaymentsTotals(){
+  const src=PE_SRC;if(!src)return;
+  (src.payments||[]).forEach(p=>{if(p.method==='gold')p.amount=goldValueOf(p.goldUnit,p.goldWeight,p.goldPurity);});
+  recomputeOrderPayment(src);
+  const advEl=document.getElementById('pe_advance');if(advEl)advEl.textContent=fmtMoney(src.advanceAmount);
+  const remEl=document.getElementById('pe_remaining');if(remEl)remEl.value=fmtMoney(src.remainingAmount);
+  const remTxt=document.getElementById('pe_remaining_txt');if(remTxt)remTxt.textContent=fmtMoney(src.remainingAmount);
+  document.querySelectorAll('[data-pay-val]').forEach(el=>{const i=+el.dataset.payVal;const p=src.payments&&src.payments[i];if(p&&p.method==='gold')el.value=fmtMoney(goldValueOf(p.goldUnit,p.goldWeight,p.goldPurity));});
+}
+function addPayment(method){
+  if(!PE_SRC)PE_SRC=draft;
+  if(!PE_SRC.payments)PE_SRC.payments=[];
+  const base={id:uid('PAY'),method,amount:0,date:todayStr()};
+  if(method==='gold')Object.assign(base,{goldUnit:'gm',goldWeight:0,goldPurity:'22k'});
+  PE_SRC.payments.push(base);refreshPayments();
+}
+function removePayment(i){if(!confirm('Remove this payment entry?'))return;if(PE_SRC&&PE_SRC.payments)PE_SRC.payments.splice(i,1);refreshPayments();}
+function refreshPayments(){const pc=document.getElementById('paymentsContainer');if(pc)pc.innerHTML=renderPaymentsEditor();wirePaymentsEditor();updatePaymentsTotals();}
+
 /* ============ ORDER FORM (create / edit) ============ */
 let draft=null;
 let _photoTargetIdx=0;
@@ -1285,9 +1441,11 @@ function renderOrderForm(id){
       customerId:'',customerName:'',customerPhone:'',customerAddress:'',
       items:[{id:uid('ITEM'),name:'',photo:'',designDescription:'',weight:''}],
       orderDate:todayStr(),expectedDeliveryDate:'',totalAmount:0,advanceAmount:0,remainingAmount:0,
-      status:'Pending',notes:''
+      payments:[],status:'Pending',notes:''
     };
   }
+  if(!draft.payments)draft.payments=[];
+  PE_SRC=draft;
   const custOpts=Store.customers.map(c=>`<option value="${c.id}" ${c.id===draft.customerId?'selected':''}>${escapeHtml(c.name)} — ${escapeHtml(c.phone||'no phone')}</option>`).join('');
   const sel=custOpts?`<option value="" ${!draft.customerId?'selected':''}>— Select existing customer —</option>${custOpts}`:`<option value="">No customers yet — add one below</option>`;
   const custInfo=draft.customerId?`<div style="background:var(--input-bg);border-radius:10px;padding:12px 14px;margin-top:12px">
@@ -1333,9 +1491,26 @@ function renderOrderForm(id){
             ${['Pending','In Progress','Ready','Delivered'].map(s=>`<option ${draft.status===s?'selected':''}>${s}</option>`).join('')}
           </select>
         </div>
-        <div class="form-field"><label>Total Amount</label><input type="number" id="of_total" min="0" step="0.01" value="${draft.totalAmount||0}" placeholder="0.00"></div>
-        <div class="form-field"><label>Advance Payment</label><input type="number" id="of_advance" min="0" step="0.01" value="${draft.advanceAmount||0}" placeholder="0.00"></div>
-        <div class="form-field"><label>Remaining Balance (auto)</label><input type="text" id="of_remaining" value="${fmtMoney(draft.remainingAmount)}" readonly style="background:var(--input-bg);font-weight:600;color:var(--accent-red)"></div>
+        <div class="form-field"><label>Total Amount <span class="req">*</span></label><input type="number" id="of_total" min="0" step="0.01" value="${draft.totalAmount||0}" placeholder="0.00"></div>
+      </div>
+
+      <div style="margin-top:18px">
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px">
+          <div style="font-weight:600;color:var(--navy)">Payments Received (Advance)</div>
+          <div style="margin-left:auto;display:flex;gap:8px;flex-wrap:wrap">
+            <button type="button" class="btn btn-outline btn-sm" onclick="addPayment('cash')">${ICONS.plus}<span>Add Cash</span></button>
+            <button type="button" class="btn btn-outline btn-sm" style="border-color:#E0B100;color:#9A6B00" onclick="addPayment('gold')">${ICONS.plus}<span>Add Gold</span></button>
+          </div>
+        </div>
+        <div id="paymentsContainer">${renderPaymentsEditor()}</div>
+        <div class="form-grid" style="margin-top:6px">
+          <div class="form-field"><label>Total Advance (auto)</label><div id="pe_advance" style="font-weight:700;color:var(--green-dark);padding:10px 0;font-size:16px">${fmtMoney(draft.advanceAmount)}</div></div>
+          <div class="form-field"><label>Remaining Balance (auto)</label><input type="text" id="pe_remaining" value="${fmtMoney(draft.remainingAmount)}" readonly style="background:var(--input-bg);font-weight:600;color:var(--accent-red)"></div>
+        </div>
+        <div class="hint" style="margin-top:4px">Gold value is auto-calculated as weight × purity rate (set rates in Settings). Cash + gold together form the advance.</div>
+      </div>
+
+      <div class="form-grid" style="margin-top:18px">
         <div class="form-field full"><label>Additional Notes</label><textarea id="of_notes" placeholder="Any extra instructions or requirements...">${escapeHtml(draft.notes||'')}</textarea></div>
       </div>
     </div>
@@ -1374,6 +1549,7 @@ function renderItems(){
 }
 
 function wireOrderForm(id){
+  PE_SRC=draft;
   // customer select
   const cs=document.getElementById('of_customer');
   if(cs)cs.addEventListener('change',e=>{
@@ -1395,22 +1571,18 @@ function wireOrderForm(id){
   // order info live
   const wire=(idkey,field,parser)=>{const el=document.getElementById(idkey);if(el)el.addEventListener('input',()=>{
     draft[field]=parser?parser(el.value):el.value;
-    if(field==='totalAmount'||field==='advanceAmount')updateRemainingLive();
+    if(field==='totalAmount')updatePaymentsTotals();
   });};
   wire('of_orderDate','orderDate');
   wire('of_deliveryDate','expectedDeliveryDate');
   wire('of_status','status');
   wire('of_total','totalAmount',v=>parseFloat(v)||0);
-  wire('of_advance','advanceAmount',v=>parseFloat(v)||0);
   const n=document.getElementById('of_notes');if(n)n.addEventListener('input',()=>draft.notes=n.value);
+  // payments editor (cash + gold)
+  wirePaymentsEditor();
+  updatePaymentsTotals();
 }
-function updateRemainingLive(){
-  const t=parseFloat(document.getElementById('of_total').value)||0;
-  const a=parseFloat(document.getElementById('of_advance').value)||0;
-  const r=Math.max(0,t-a);
-  draft.totalAmount=t;draft.advanceAmount=a;draft.remainingAmount=r;
-  const rem=document.getElementById('of_remaining');if(rem)rem.value=fmtMoney(r);
-}
+function updateRemainingLive(){updatePaymentsTotals();}
 
 function addItem(){
   syncItemsToDraft();
@@ -1445,9 +1617,18 @@ function syncOrderInfoToDraft(){
   draft.expectedDeliveryDate=get('of_deliveryDate');
   draft.status=get('of_status');
   draft.totalAmount=parseFloat(get('of_total'))||0;
-  draft.advanceAmount=parseFloat(get('of_advance'))||0;
-  draft.remainingAmount=Math.max(0,draft.totalAmount-draft.advanceAmount);
   draft.notes=get('of_notes');
+  // sync payment inputs (in case the last keystroke didn't fire) and recompute totals
+  const pc=document.getElementById('paymentsContainer');
+  if(pc){
+    pc.querySelectorAll('[data-pay-idx]').forEach(el=>{
+      const i=+el.dataset.payIdx,f=el.dataset.payField,p=draft.payments&&draft.payments[i];
+      if(!p)return;
+      if(f==='amount'||f==='goldWeight')p[f]=parseFloat(el.value)||0;else p[f]=el.value;
+    });
+    (draft.payments||[]).forEach(p=>{if(p.method==='gold')p.amount=goldValueOf(p.goldUnit,p.goldWeight,p.goldPurity);});
+  }
+  recomputeOrderPayment(draft);
 }
 
 function capturePhoto(idx,source){
@@ -1458,16 +1639,37 @@ function capturePhoto(idx,source){
 function wirePhotoInputs(){
   const handler=(file)=>{
     if(!file||!file.type.startsWith('image/')){toast('Please select an image','error');return;}
-    resizeImage(file,(dataUrl)=>{
-      if(draft&&draft.items[_photoTargetIdx]){
-        draft.items[_photoTargetIdx].photo=dataUrl;
-        refreshItems();
-        toast('Photo attached');
-      }
+    resizeImage(file,async(dataUrl)=>{
+      if(!(draft&&draft.items[_photoTargetIdx]))return;
+      toast('Uploading photo...','info');
+      const url=await uploadPhotoToServer(dataUrl);
+      draft.items[_photoTargetIdx].photo=url;
+      refreshItems();
+      toast(url===dataUrl?'Photo saved (local — FTP upload skipped)':'Photo uploaded to server');
     });
   };
   document.getElementById('fileInput').addEventListener('change',e=>{if(e.target.files[0])handler(e.target.files[0]);});
   document.getElementById('cameraInput').addEventListener('change',e=>{if(e.target.files[0])handler(e.target.files[0]);});
+}
+// Upload a compressed image to the FTP server via /api/upload (Vercel serverless).
+// Returns the public URL, or the original dataUrl as a local fallback if anything fails
+// (so photos always attach even when FTP is unreachable).
+async function uploadPhotoToServer(dataUrl){
+  try{
+    const fn='jc_'+Date.now()+'_'+Math.random().toString(36).slice(2,8);
+    const resp=await fetch('/api/upload',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({filename:fn,dataUrl})});
+    if(!resp.ok){
+      let msg='HTTP '+resp.status;try{const j=await resp.json();if(j&&j.error)msg=j.error;}catch(_){}
+      console.warn('photo upload failed ('+msg+') — using local');
+      return dataUrl;
+    }
+    const j=await resp.json();
+    if(j&&j.url)return j.url;
+    return dataUrl;
+  }catch(e){
+    console.warn('photo upload error — using local:',e);
+    return dataUrl;
+  }
 }
 function resizeImage(file,cb,maxDim=900,quality=0.72){
   const reader=new FileReader();
@@ -1492,10 +1694,13 @@ function saveOrder(){
   syncItemsToDraft();syncOrderInfoToDraft();
   if(!draft.customerId){toast('Please select a customer','error');return;}
   if(!draft.orderDate){toast('Order date is required','error');return;}
+  if(!draft.totalAmount||draft.totalAmount<=0){toast('Enter the total order amount','error');return;}
   // clean empty items
   draft.items=draft.items.filter(it=>it.name||it.weight||it.designDescription||it.photo);
   if(!draft.items.length){toast('Add at least one jewellery item','error');return;}
-  draft.remainingAmount=Math.max(0,draft.totalAmount-draft.advanceAmount);
+  // drop zero-value payment entries (cash 0 / gold 0 qty)
+  draft.payments=(draft.payments||[]).filter(p=>(+(p.amount)||0)>0);
+  recomputeOrderPayment(draft);
   // refresh denormalized customer fields
   const c=Store.findCustomer(draft.customerId);
   if(c){draft.customerName=c.name;draft.customerPhone=c.phone;draft.customerAddress=c.address;}
@@ -1573,6 +1778,8 @@ function renderOrderDetail(id){
         <div class="card-title">Payment</div>
         <div class="detail-row"><span class="k">Total Amount</span><span class="v">${fmtMoney(o.totalAmount)}</span></div>
         <div class="detail-row"><span class="k">Advance Paid</span><span class="v" style="color:var(--green-dark)">${fmtMoney(o.advanceAmount)}</span></div>
+        ${orderCashTotal(o)>0?`<div class="detail-row"><span class="k" style="padding-left:12px;color:var(--gray-2)">— Cash</span><span class="v">${fmtMoney(orderCashTotal(o))}</span></div>`:''}
+        ${orderGoldEntries(o).length?`<div class="detail-row"><span class="k" style="padding-left:12px;color:var(--gray-2)">— Gold Received</span><span class="v" style="font-weight:400">${escapeHtml(fmtGoldSummary(o))}<br><span style="font-size:12px;color:var(--gray)">≈ ${fmtMoney(orderGoldValue(o))}</span></span></div>`:''}
         <div class="detail-row"><span class="k">Remaining Balance</span><span class="v" style="color:var(--accent-red);font-size:16px">${fmtMoney(o.remainingAmount)}</span></div>
         <div style="margin-top:14px">
           <div class="alloc-bar"><span style="width:${o.totalAmount?Math.min(100,o.advanceAmount/o.totalAmount*100):0}%;background:var(--green-dark)"></span><span style="width:${o.totalAmount?Math.max(0,o.remainingAmount/o.totalAmount*100):0}%;background:var(--accent-red)"></span></div>
@@ -1607,24 +1814,49 @@ function openStatusModal(id){
 }
 function openPaymentModal(id){
   const o=Store.findOrder(id);if(!o)return;
+  // work on a temp copy so Cancel doesn't mutate the stored order
+  payDraft={totalAmount:+o.totalAmount||0,payments:JSON.parse(JSON.stringify(o.payments||[])),orderId:id};
+  PE_SRC=payDraft;
+  recomputeOrderPayment(payDraft);
   openModal({
     title:'Edit Payment Details',
     body:`<div class="form-grid">
-      <div class="form-field full"><label>Total Amount</label><input type="number" id="pm_total" min="0" step="0.01" value="${o.totalAmount}"></div>
-      <div class="form-field full"><label>Advance Payment</label><input type="number" id="pm_advance" min="0" step="0.01" value="${o.advanceAmount}"></div>
-      <div class="form-field full"><label>Remaining Balance (auto)</label><input type="text" id="pm_remaining" value="${fmtMoney(o.remainingAmount)}" readonly style="background:var(--input-bg);font-weight:600;color:var(--accent-red)"></div>
+      <div class="form-field full"><label>Total Amount</label><input type="number" id="pm_total" min="0" step="0.01" value="${payDraft.totalAmount}"></div>
+    </div>
+    <div style="margin-top:8px;display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+      <div style="font-weight:600;color:var(--navy)">Payments Received</div>
+      <div style="margin-left:auto;display:flex;gap:8px;flex-wrap:wrap">
+        <button type="button" class="btn btn-outline btn-sm" onclick="addPayment('cash')">${ICONS.plus}<span>Add Cash</span></button>
+        <button type="button" class="btn btn-outline btn-sm" style="border-color:#E0B100;color:#9A6B00" onclick="addPayment('gold')">${ICONS.plus}<span>Add Gold</span></button>
+      </div>
+    </div>
+    <div id="paymentsContainer" style="margin-top:10px">${renderPaymentsEditor()}</div>
+    <div class="form-grid" style="margin-top:6px">
+      <div class="form-field"><label>Total Advance (auto)</label><div id="pe_advance" style="font-weight:700;color:var(--green-dark);padding:10px 0;font-size:16px">${fmtMoney(payDraft.advanceAmount)}</div></div>
+      <div class="form-field"><label>Remaining Balance (auto)</label><input type="text" id="pe_remaining" value="${fmtMoney(payDraft.remainingAmount)}" readonly style="background:var(--input-bg);font-weight:600;color:var(--accent-red)"></div>
     </div>`,
     footer:`<button class="btn btn-ghost" onclick="closeModal()">Cancel</button><button class="btn btn-orange" onclick="savePayment('${id}')">Save Payment</button>`
   });
-  const t=document.getElementById('pm_total'),a=document.getElementById('pm_advance'),r=document.getElementById('pm_remaining');
-  const upd=()=>r.value=fmtMoney(Math.max(0,(parseFloat(t.value)||0)-(parseFloat(a.value)||0)));
-  t.addEventListener('input',upd);a.addEventListener('input',upd);
+  const t=document.getElementById('pm_total');
+  if(t)t.addEventListener('input',()=>{payDraft.totalAmount=parseFloat(t.value)||0;updatePaymentsTotals();});
+  wirePaymentsEditor();
+  updatePaymentsTotals();
 }
 function savePayment(id){
-  const t=parseFloat(document.getElementById('pm_total').value)||0;
-  const a=parseFloat(document.getElementById('pm_advance').value)||0;
-  Store.updateOrder(id,{totalAmount:t,advanceAmount:a,remainingAmount:Math.max(0,t-a)});
-  toast('Payment updated');closeModal();navigate('orderdetail',id);
+  if(!payDraft)return;
+  const pc=document.getElementById('paymentsContainer');
+  if(pc){
+    pc.querySelectorAll('[data-pay-idx]').forEach(el=>{
+      const i=+el.dataset.payIdx,f=el.dataset.payField,p=payDraft.payments&&payDraft.payments[i];
+      if(!p)return;
+      if(f==='amount'||f==='goldWeight')p[f]=parseFloat(el.value)||0;else p[f]=el.value;
+    });
+    payDraft.payments.forEach(p=>{if(p.method==='gold')p.amount=goldValueOf(p.goldUnit,p.goldWeight,p.goldPurity);});
+  }
+  payDraft.payments=payDraft.payments.filter(p=>(+(p.amount)||0)>0);
+  recomputeOrderPayment(payDraft);
+  Store.updateOrder(id,{totalAmount:payDraft.totalAmount,payments:payDraft.payments,advanceAmount:payDraft.advanceAmount,remainingAmount:payDraft.remainingAmount});
+  toast('Payment updated');closeModal();payDraft=null;PE_SRC=null;navigate('orderdetail',id);
 }
 function openPhotoViewer(orderId,idx){
   const o=Store.findOrder(orderId);if(!o||!o.items[idx])return;
@@ -1648,38 +1880,63 @@ function renderPayments(){
   const adv=orders.reduce((s,o)=>s+(+o.advanceAmount||0),0);
   const rem=orders.reduce((s,o)=>s+(+o.remainingAmount||0),0);
   const deliveredRev=orders.filter(o=>o.status==='Delivered').reduce((s,o)=>s+(+o.totalAmount||0),0);
+  // gold totals across all orders
+  const totalGoldGm=orders.reduce((s,o)=>s+orderGoldGrams(o),0);
+  const totalGoldVal=orders.reduce((s,o)=>s+orderGoldValue(o),0);
+  const gold22=orders.reduce((s,o)=>s+orderGoldEntries(o).filter(p=>(p.goldPurity||'22k')==='22k').reduce((a,p)=>a+goldGrams(p.goldUnit,p.goldWeight),0),0);
+  const gold24=orders.reduce((s,o)=>s+orderGoldEntries(o).filter(p=>p.goldPurity==='24k').reduce((a,p)=>a+goldGrams(p.goldUnit,p.goldWeight),0),0);
+  const goldOrders=orders.filter(o=>orderGoldEntries(o).length);
   const stat=(l,v,col,icon)=>`<div class="stat-card"><div class="stat-top"><div class="stat-icon-box ${col}">${icon}</div></div><div class="stat-label">${l}</div><div class="stat-value">${fmtMoney(v)}</div></div>`;
-  const list=orders.filter(o=>payFilter==='due'?o.remainingAmount>0:payFilter==='paid'?o.remainingAmount<=0:true);
+  const goldCard=`<div class="stat-card" style="background:linear-gradient(180deg,#FFFBF0,#fff);border:1px solid #F1D98A">
+    <div class="stat-top"><div class="stat-icon-box" style="background:#FFF3CD;color:#9A6B00;font-weight:700">Au</div></div>
+    <div class="stat-label">Gold Received</div>
+    <div class="stat-value" style="color:#9A6B00">${totalGoldGm?totalGoldGm.toFixed(3)+'g':'—'}</div>
+    <div style="font-size:12px;color:var(--gray);margin-top:2px">${totalGoldVal?'≈ '+fmtMoney(totalGoldVal):'no gold yet'}</div>
+  </div>`;
+  const list=orders.filter(o=>payFilter==='due'?o.remainingAmount>0:payFilter==='paid'?o.remainingAmount<=0:payFilter==='gold'?orderGoldEntries(o).length>0:true);
   return `
-  <div class="page-head"><div><div class="page-title">Payments</div><div class="page-sub">Track advance payments &amp; remaining balances</div></div></div>
+  <div class="page-head"><div><div class="page-title">Payments</div><div class="page-sub">Track advance payments (cash &amp; gold) &amp; remaining balances</div></div></div>
   <div class="stats-row">
     ${stat('Total Revenue',totalRev,'orange',ICONS['Total Orders'])}
     ${stat('Advance Received',adv,'green',ICONS['Ready'])}
+    ${goldCard}
     ${stat('Outstanding Balance',rem,'red',ICONS['Overdue'])}
     ${stat('Delivered Revenue',deliveredRev,'navy',ICONS['Delivered'])}
   </div>
+  ${totalGoldGm>0?`<div class="card" style="display:flex;gap:18px;flex-wrap:wrap;align-items:center;background:linear-gradient(180deg,#FFFBF0,#fff);border:1px solid #F1D98A">
+    <div style="font-weight:700;color:#9A6B00">Gold Received Breakdown</div>
+    <div style="font-size:14px">22K: <b>${gold22.toFixed(3)}g</b></div>
+    <div style="font-size:14px">24K: <b>${gold24.toFixed(3)}g</b></div>
+    <div style="font-size:14px">Total: <b>${totalGoldGm.toFixed(3)}g</b></div>
+    <div style="font-size:14px;color:var(--gray)">≈ ${fmtMoney(totalGoldVal)} · ${goldOrders.length} order${goldOrders.length===1?'':'s'}</div>
+  </div>`:''}
   <div class="filter-bar">
     <div class="seg" id="paySeg">
       <button class="${payFilter==='all'?'active':''}" data-f="all">All</button>
       <button class="${payFilter==='due'?'active':''}" data-f="due">Outstanding</button>
       <button class="${payFilter==='paid'?'active':''}" data-f="paid">Fully Paid</button>
+      <button class="${payFilter==='gold'?'active':''}" data-f="gold">Gold Received</button>
     </div>
     <div class="stat-meta">${list.length} orders</div>
   </div>
   <div class="card" style="padding:0">
     <div class="table-wrap">
       <table class="data pay-tbl">
-        <thead><tr><th>Order ID</th><th>Customer</th><th>Status</th><th>Total</th><th>Advance</th><th>Balance</th><th style="text-align:right">Actions</th></tr></thead>
+        <thead><tr><th>Order ID</th><th>Customer</th><th>Status</th><th>Total</th><th>Advance</th><th>Gold Received</th><th>Balance</th><th style="text-align:right">Actions</th></tr></thead>
         <tbody>
-          ${list.length?list.map(o=>`<tr>
+          ${list.length?list.map(o=>{
+            const gs=fmtGoldSummary(o),gv=orderGoldValue(o);
+            return `<tr>
             <td class="t-id" style="cursor:pointer" onclick="navigate('orderdetail','${o.id}')">${o.id}</td>
             <td><div class="t-customer">${escapeHtml(o.customerName)}</div><div class="t-phone">${escapeHtml(o.customerPhone||'')}</div></td>
             <td><span class="badge ${statusClass(o.status)}">${o.status}</span></td>
             <td class="t-money">${fmtMoney(o.totalAmount)}</td>
             <td class="t-money" style="color:var(--green-dark)">${fmtMoney(o.advanceAmount)}</td>
+            <td class="t-money" style="color:#9A6B00">${gs?escapeHtml(gs)+'<br><span style="font-size:11px;color:var(--gray)">≈ '+fmtMoney(gv)+'</span>':'<span style="color:var(--gray)">—</span>'}</td>
             <td class="t-money" style="color:${o.remainingAmount>0?'var(--accent-red)':'var(--green-dark)'}">${fmtMoney(o.remainingAmount)}</td>
             <td style="text-align:right"><button class="btn btn-ghost btn-icon" title="Edit payment" onclick="openPaymentModal('${o.id}')">${ICONS.edit}</button></td>
-          </tr>`).join(''):`<tr><td colspan="7"><div class="empty"><h4>No matching orders</h4></div></td></tr>`}
+          </tr>`;
+          }).join(''):`<tr><td colspan="8"><div class="empty"><h4>No matching orders</h4></div></td></tr>`}
         </tbody>
       </table>
     </div>
@@ -1813,6 +2070,17 @@ function renderSettings(){
     </div>
 
     <div class="card">
+      <div class="card-title">Gold Rates (for gold payment valuation)</div>
+      <div class="hint" style="margin:-6px 0 12px;color:var(--gray)">Used to auto-calculate the cash value of gold received as payment. Adjust whenever your rates change — existing gold payments are re-valued automatically.</div>
+      <div class="form-grid">
+        <div class="form-field"><label>24K Rate (per gram)</label><input type="number" min="0" step="0.01" id="set_gold24" value="${s.goldRate24k||0}"></div>
+        <div class="form-field"><label>22K Rate (per gram)</label><input type="number" min="0" step="0.01" id="set_gold22" value="${s.goldRate22k||0}"></div>
+        <div class="form-field"><label>Bar Weight (grams per bar)</label><input type="number" min="0" step="0.001" id="set_barWeight" value="${s.barWeight||10}"></div>
+      </div>
+      <div class="form-actions"><button class="btn btn-orange" onclick="saveGoldRates()">${ICONS.edit}<span>Save Gold Rates</span></button></div>
+    </div>
+
+    <div class="card">
       <div class="card-title">Admin Access</div>
       <div class="form-grid">
         <div class="form-field"><label>Username</label><input id="set_user" value="${escapeHtml(s.admin.username)}"></div>
@@ -1857,6 +2125,18 @@ function saveSettings(){
   document.getElementById('userName').textContent=Store.settings.shopName;
   document.getElementById('userAvatar').textContent=(Store.settings.shopName||'A').charAt(0).toUpperCase();
 }
+function saveGoldRates(){
+  Store.settings.goldRate24k=parseFloat(document.getElementById('set_gold24').value)||0;
+  Store.settings.goldRate22k=parseFloat(document.getElementById('set_gold22').value)||0;
+  Store.settings.barWeight=parseFloat(document.getElementById('set_barWeight').value)||10;
+  // re-value existing gold payments + recompute every order's totals
+  Store.orders.forEach(o=>{
+    (o.payments||[]).forEach(p=>{if(p.method==='gold')p.amount=goldValueOf(p.goldUnit,p.goldWeight,p.goldPurity);});
+    recomputeOrderPayment(o);
+  });
+  Store.save();
+  toast('Gold rates saved — payment values recalculated');
+}
 function saveAdmin(){
   const u=document.getElementById('set_user').value.trim();
   const p=document.getElementById('set_pass').value;
@@ -1884,8 +2164,7 @@ function importData(file){
       const d=JSON.parse(e.target.result);
       if(!d.customers||!d.orders)throw new Error('Invalid file');
       if(!confirm('Importing will replace all current data. Continue?'))return;
-      Store.data=d;if(!Store.data.settings)Store.data.settings={shopName:'JewelCraft',currencySymbol:'₹',admin:{username:'admin',password:'admin123'}};
-      Store.save();
+      Store.data=d;Store.migrate();Store.save();
       toast('Data imported');navigate('dashboard');
     }catch(err){toast('Invalid backup file','error');}
   };
@@ -1998,6 +2277,8 @@ function printReceipt(id){
       <table style="border-collapse:collapse;font-size:14px;min-width:280px">
         <tr><td style="padding:8px 16px;color:#666">Total Amount</td><td style="padding:8px 16px;font-weight:700;text-align:right">${fmtMoney(o.totalAmount)}</td></tr>
         <tr><td style="padding:8px 16px;color:#666">Advance Paid</td><td style="padding:8px 16px;font-weight:700;text-align:right;color:#27AE60">${fmtMoney(o.advanceAmount)}</td></tr>
+        ${orderCashTotal(o)>0?`<tr><td style="padding:4px 16px 4px 28px;color:#999;font-size:12px">— Cash</td><td style="padding:4px 16px;text-align:right;font-size:12px;color:#555">${fmtMoney(orderCashTotal(o))}</td></tr>`:''}
+        ${orderGoldEntries(o).length?`<tr><td style="padding:4px 16px 4px 28px;color:#999;font-size:12px">— Gold Received</td><td style="padding:4px 16px;text-align:right;font-size:12px;color:#9A6B00">${escapeHtml(fmtGoldSummary(o))}<br><span style="color:#999">≈ ${fmtMoney(orderGoldValue(o))}</span></td></tr>`:''}
         <tr style="background:#FFF5F5"><td style="padding:10px 16px;color:#1B2559;font-weight:600">Remaining Balance</td><td style="padding:10px 16px;font-weight:700;text-align:right;color:#D7263D;font-size:16px">${fmtMoney(o.remainingAmount)}</td></tr>
       </table>
     </div>
