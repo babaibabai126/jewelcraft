@@ -1648,7 +1648,7 @@ function renderOrderForm(id){
 function renderItems(){
   if(!draft||!draft.items.length)return `<div class="empty"><h4>No items added</h4><p>Click "Add Item" to add a jewellery item.</p></div>`;
   return draft.items.map((it,idx)=>{
-    const photo=it.photo?`<img src="${it.photo}" alt="item">`:`<div class="ph">${ICONS.camera}<div>No photo</div></div>`;
+    const photo=it.photo?`<img src="${escapeHtml(photoSrc(it.photo))}" alt="item">`:`<div class="ph">${ICONS.camera}<div>No photo</div></div>`;
     return `<div class="item-card">
       <div class="item-card-head">
         <h4>Item ${idx+1}${it.name?' — '+escapeHtml(it.name):''}</h4>
@@ -1774,6 +1774,23 @@ function wirePhotoInputs(){
   document.getElementById('fileInput').addEventListener('change',e=>{if(e.target.files[0])handler(e.target.files[0]);});
   document.getElementById('cameraInput').addEventListener('change',e=>{if(e.target.files[0])handler(e.target.files[0]);});
 }
+// Normalize a stored photo value into a displayable <img> src. Records created
+// before the /api/photo proxy may hold a direct http(s):// URL to the FTP host —
+// the browser blocks those as mixed content on this HTTPS site (and many FTP
+// hosts have no valid SSL), which is why old photos stopped showing. Those are
+// rewritten to the same-origin proxy; data: URLs and proxy URLs pass through.
+function photoSrc(p){
+  if(!p)return p;
+  if(p.indexOf('data:')===0||p.indexOf('/api/photo')===0)return p;
+  if(/^https?:\/\//i.test(p)){
+    try{
+      const seg=new URL(p).pathname.split('/').filter(Boolean);
+      const n=seg[seg.length-1];
+      if(n&&/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(n))return '/api/photo?n='+encodeURIComponent(n);
+    }catch(_){}
+  }
+  return p;
+}
 // Upload a compressed image to the FTP server via /api/upload (Vercel serverless).
 // Returns the public URL, or the original dataUrl as a local fallback if anything fails
 // (so photos always attach even when FTP is unreachable).
@@ -1867,7 +1884,7 @@ function renderOrderDetail(id){
         <div class="card-title">Jewellery Items (${o.items.length})</div>
         <div class="photo-grid">
           ${o.items.map((it,i)=>`<div class="photo-cell" onclick="openPhotoViewer('${o.id}',${i})">
-            ${it.photo?`<img src="${it.photo}" alt="${escapeHtml(it.name)}">`:`<div style="display:flex;align-items:center;justify-content:center;height:100%;color:var(--gray)">${ICONS.camera}</div>`}
+            ${it.photo?`<img src="${escapeHtml(photoSrc(it.photo))}" alt="${escapeHtml(it.name)}">`:`<div style="display:flex;align-items:center;justify-content:center;height:100%;color:var(--gray)">${ICONS.camera}</div>`}
             <div class="photo-meta"><div style="font-weight:600">${escapeHtml(it.name||'Item '+(i+1))}</div><div>${escapeHtml(it.weight||'')}</div></div>
           </div>`).join('')}
         </div>
@@ -1987,7 +2004,7 @@ function openPhotoViewer(orderId,idx){
   openModal({
     title:it.name||'Item '+(idx+1),
     body:`<div style="text-align:center">
-      ${it.photo?`<img src="${it.photo}" style="width:100%;border-radius:12px;margin-bottom:14px" alt="${escapeHtml(it.name)}">`:`<div class="empty"><h4>No photo</h4></div>`}
+      ${it.photo?`<img src="${escapeHtml(photoSrc(it.photo))}" style="width:100%;border-radius:12px;margin-bottom:14px" alt="${escapeHtml(it.name)}">`:`<div class="empty"><h4>No photo</h4></div>`}
       ${it.weight?`<div style="margin-bottom:8px"><span class="badge ready">${escapeHtml(it.weight)}</span></div>`:''}
       ${it.designDescription?`<div style="color:var(--gray-2);font-size:13px;line-height:1.6;text-align:left;background:var(--input-bg);padding:14px;border-radius:10px">${escapeHtml(it.designDescription)}</div>`:''}
     </div>`,
@@ -2223,6 +2240,15 @@ function renderSettings(){
     </div>
 
     <div class="card">
+      <div class="card-title">Photo Storage (FTP)</div>
+      <div class="hint" style="margin:-6px 0 12px;color:var(--gray)">Jewellery photos are uploaded to your FTP server and served from this site over HTTPS. Enable by setting <b>FTP_HOST</b>, <b>FTP_USER</b>, <b>FTP_PASS</b> env vars in Vercel (optional: <b>FTP_PORT</b>, <b>FTP_UPLOAD_FOLDER</b>).</div>
+      <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center">
+        <div id="photoStorageStatus" style="font-weight:600;font-size:14px">Photo storage: checking…</div>
+        <button class="btn btn-outline btn-sm" onclick="checkPhotoStorage()">${ICONS.camera}<span>Check Again</span></button>
+      </div>
+    </div>
+
+    <div class="card">
       <div class="card-title">Data Management</div>
       <div class="hint" style="margin-bottom:14px">Your data is stored locally in this browser. Export regularly to keep a backup. Use the same browser/account to access records across sessions.</div>
       <div style="display:flex;gap:10px;flex-wrap:wrap">
@@ -2244,10 +2270,22 @@ function renderSettings(){
     </div>
   </div>`;
 }
+async function checkPhotoStorage(){
+  const el=document.getElementById('photoStorageStatus');
+  if(!el)return;
+  try{
+    const r=await fetch('/api/photo');
+    const j=await r.json();
+    if(!j||!j.configured){el.textContent='Photo storage: not set up';el.style.color='#d97706';return;}
+    if(j.connected){el.textContent='Photo storage: connected ('+(j.folder||'jewelcraft')+' folder)';el.style.color='var(--green-dark)';return;}
+    el.textContent='Photo storage: error'+(j.error?' — '+j.error:'');el.style.color='var(--accent-red)';
+  }catch(e){el.textContent='Photo storage: unreachable';el.style.color='var(--accent-red)';}
+}
 function wireSettings(){
   const ii=document.getElementById('importInput');
   if(ii)ii.addEventListener('change',e=>{if(e.target.files[0])importData(e.target.files[0]);});
   Sync._renderStatus();
+  checkPhotoStorage();
 }
 function saveSettings(){
   Store.settings.shopName=document.getElementById('set_shopName').value.trim()||'JewelCraft';
@@ -2375,7 +2413,7 @@ function printReceipt(id){
   const s=Store.settings;
   const itemsRows=o.items.map((it,i)=>`<tr>
     <td style="padding:8px;border:1px solid #ddd;text-align:center">${i+1}</td>
-    <td style="padding:8px;border:1px solid #ddd">${escapeHtml(it.name||'—')}${it.photo?`<br><img src="${it.photo}" style="width:70px;height:70px;object-fit:cover;border-radius:6px;margin-top:6px">`:''}</td>
+    <td style="padding:8px;border:1px solid #ddd">${escapeHtml(it.name||'—')}${it.photo?`<br><img src="${escapeHtml(photoSrc(it.photo))}" style="width:70px;height:70px;object-fit:cover;border-radius:6px;margin-top:6px">`:''}</td>
     <td style="padding:8px;border:1px solid #ddd">${escapeHtml(it.weight||'—')}</td>
     <td style="padding:8px;border:1px solid #ddd">${escapeHtml(it.designDescription||'—')}</td>
   </tr>`).join('');

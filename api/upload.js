@@ -6,7 +6,10 @@
 // Required env vars (set in Vercel → Project → Settings → Environment Variables):
 //   FTP_HOST, FTP_USER, FTP_PASS, FTP_PORT
 //   FTP_UPLOAD_FOLDER  (default "jewelcraft" — created automatically, NOT /nandan-roadlines)
-//   FILE_URL_PREFIX    (e.g. https://uploads.aarohantechsolutions.in)
+//
+// The returned URL is the same-origin /api/photo proxy (NOT a direct FTP-host URL),
+// so photos always load over HTTPS — no mixed-content blocking, and no dependency
+// on the FTP host serving HTTP(S) itself.
 
 const ftp = require("basic-ftp");
 const stream = require("stream");
@@ -63,11 +66,10 @@ module.exports = async (req, res) => {
   const pass = process.env.FTP_PASS;
   const port = parseInt(process.env.FTP_PORT || "21", 10);
   const folder = (process.env.FTP_UPLOAD_FOLDER || "jewelcraft").replace(/^\/+/, "");
-  const prefix = (process.env.FILE_URL_PREFIX || "").replace(/\/+$/, "");
 
   if (!host || !user || !pass) {
     res.status(500).json({
-      error: "FTP credentials are not configured on the server. Set FTP_HOST, FTP_USER, FTP_PASS, FTP_PORT, FTP_UPLOAD_FOLDER, FILE_URL_PREFIX in Vercel env vars.",
+      error: "FTP credentials are not configured on the server. Set FTP_HOST, FTP_USER, FTP_PASS (and optionally FTP_PORT, FTP_UPLOAD_FOLDER) in Vercel env vars.",
     });
     return;
   }
@@ -79,7 +81,9 @@ module.exports = async (req, res) => {
     // create the NEW folder if it doesn't exist (does not reuse /nandan-roadlines)
     await client.ensureDir(folder);
     await client.uploadFrom(stream.Readable.from(buf), name);
-    const url = prefix + "/" + folder + "/" + name;
+    // Same-origin HTTPS proxy URL — see api/photo.js. Never a direct http:// FTP-host
+    // URL (the browser blocks those as mixed content on an HTTPS site).
+    const url = "/api/photo?n=" + encodeURIComponent(name);
     res.status(200).json({ url, folder, name, bytes: buf.length });
   } catch (e) {
     res.status(500).json({ error: "FTP upload failed: " + ((e && e.message) || "unknown error") });

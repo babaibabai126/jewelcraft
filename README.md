@@ -11,7 +11,7 @@ centralized, mobile-friendly system.
 - **Back button works** — the browser/device Back button returns to the previous menu instead of logging you out (login persists).
 - **Customer / Party management** — name, address, phone, type (Customer / Dealer / Shopkeeper); full add / edit / delete + search.
 - **Order management** — one order supports multiple jewellery items; each item has its own photograph, weight and design description.
-- **Photographs → FTP storage** — capture from the phone camera or upload; images are auto-compressed and uploaded to your FTP server via a serverless function (`/api/upload`); a local fallback is used if the upload is unavailable.
+- **Photographs → FTP storage** — capture from the phone camera or upload; images are auto-compressed and uploaded to your FTP server via a serverless function (`/api/upload`) and served back from the site itself over HTTPS (`/api/photo`), so photos never break due to mixed content or missing SSL on the FTP host; a local fallback is used if the upload is unavailable.
 - **Order status** — Pending → In Progress → Ready → Delivered, with one-click updates and status filtering.
 - **Payments (cash + gold)** — record multiple advance payments per order as **Cash** or **Gold**. Gold is entered as **bar or gram** quantity + **22K / 24K** purity; its cash value is auto-calculated from the rates in Settings. Remaining balance is auto-computed.
 - **Gold received tracking** — the Payments menu shows total gold received (grams by purity + value), a "Gold Received" table column, and a Gold Received filter.
@@ -25,8 +25,8 @@ centralized, mobile-friendly system.
 
 ## 🚀 Deploy to Vercel
 
-The app is a static `index.html` plus two serverless functions: `/api/upload` (FTP photo storage) and
-`/api/state` (cross-device data sync via Postgres). No build step.
+The app is a static `index.html` plus three serverless functions: `/api/upload` (FTP photo storage),
+`/api/photo` (serves those photos over HTTPS) and `/api/state` (cross-device data sync via Postgres). No build step.
 
 1. Push this repository to GitHub.
 2. Go to [vercel.com](https://vercel.com) → **Add New… → Project** → import the repository.
@@ -40,7 +40,7 @@ Set these in Vercel (Project → Settings → Environment Variables). They are r
 none are committed to the repository. Both groups are optional: the app runs fully on localStorage
 if either is missing (just without photos / cross-device sync).
 
-### FTP photo storage (`/api/upload`)
+### FTP photo storage (`/api/upload` + `/api/photo`)
 
 | Variable | Value |
 | --- | --- |
@@ -49,10 +49,12 @@ if either is missing (just without photos / cross-device sync).
 | `FTP_PASS` | your FTP password |
 | `FTP_PORT` | `21` |
 | `FTP_UPLOAD_FOLDER` | `jewelcraft` (a **new** folder — auto-created; does **not** reuse `/nandan-roadlines`) |
-| `FILE_URL_PREFIX` | `https://uploads.aarohantechsolutions.in` |
 
-Uploaded photos become accessible at `https://uploads.aarohantechsolutions.in/jewelcraft/<file>.jpg`.
-If the FTP upload fails for any reason, the photo is still attached locally, so capturing a photo never breaks.
+Photos are uploaded to the FTP folder and served from the site itself at `/api/photo?n=<file>`
+(same-origin HTTPS). **You do not need the FTP host to serve HTTP/SSL** — Vercel fetches the image
+from FTP and streams it to the browser, so photos can't be blocked as mixed content. See
+**Settings → Photo Storage** for the live status. If the FTP upload fails for any reason, the photo
+is still attached locally, so capturing a photo never breaks.
 
 ### Cross-device cloud sync (`/api/state`) — recommended
 
@@ -83,7 +85,8 @@ Open **Settings → Cloud Sync** to see the status ("connected" / "not set up" /
 
 Order/customer/payment records are stored in the browser's `localStorage` (offline-first). When
 cloud sync is configured, the same records also sync to Postgres so every phone sees the same
-data. Photographs are stored on the FTP server (a URL is saved with the order). Use **Settings →
+data. Photographs are stored on the FTP server (a small proxy URL is saved with the order and
+served from the site over HTTPS). Use **Settings →
 Export Backup** for a JSON backup and **Import Backup** to restore/move records.
 
 > Sample/seed data is generated separately on each new device, so on first cross-device sync you may
@@ -103,7 +106,8 @@ isn't empty — wipe it anytime from **Settings → Clear All Data**.
 
 ## 🛠 Tech
 
-Static `index.html` (inline CSS + vanilla JavaScript) + two Vercel Node serverless functions:
-`api/upload.js` (`basic-ftp`) for FTP image storage and `api/state.js`
+Static `index.html` (inline CSS + vanilla JavaScript) + three Vercel Node serverless functions:
+`api/upload.js` (`basic-ftp`) for FTP image storage, `api/photo.js` (`basic-ftp`) to serve those
+images over same-origin HTTPS, and `api/state.js`
 (`pg` / node-postgres) for cross-device data sync in Postgres (Supabase/Neon). No framework, no build
 step. Fonts via Google Fonts (Poppins).
