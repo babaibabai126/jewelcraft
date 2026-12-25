@@ -16,7 +16,7 @@ You need a VPS and a domain (a subdomain is fine). At your domain provider add a
 2. Set **Build pack** to **Docker Compose** (file `/docker-compose.yaml`) and continue.
 3. In **Environment Variables** set `ADMIN_PASSWORD`, the app's login password. Use letters and numbers.
 4. In **Domains** give the `app` service `https://shop.example.com`. If `www.` also points to the VPS,
-   add `https://www.shop.example.com` too; it leads to the main address.
+   add `https://www.shop.example.com` too; it leads to the main address. Leave the port empty (it is 80).
 5. Press **Deploy**. The app, its database and a daily backup start together. The username is `admin`.
 
 **Old records from Vercel:** before adding new orders, open the app's **Terminal**, choose the `app`

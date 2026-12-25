@@ -3,6 +3,8 @@
 services:
   app:
     build: .
+    expose:
+      - "80"
     environment:
       HOST: 0.0.0.0
       PORT: "80"
