@@ -154,7 +154,11 @@ server {
 }
 EOF
 fi
-[ -f /proc/net/if_inet6 ] || sed -i '/listen \[::\]/d' "$SITE"
+if [ ! -f /proc/net/if_inet6 ]; then
+  # Without IPv6, nginx can't start with its own welcome page switched on.
+  sed -i '/listen \[::\]/d' "$SITE"
+  [ ! -L /etc/nginx/sites-enabled/default ] || rm /etc/nginx/sites-enabled/default
+fi
 ln -sf "$SITE" /etc/nginx/sites-enabled/$NAME
 nginx -t -q || stop "nginx refused the settings (see above). Your other sites are still running as before."
 systemctl enable nginx >/dev/null 2>&1
