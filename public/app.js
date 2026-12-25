@@ -374,6 +374,7 @@ function renderView(view,arg){
     if(on&&n.closest('.tabbar'))inTabs=true;
   });
   $('moreBtn').classList.toggle('active',!inTabs);
+  if(tray3d)tray3d.unmount();
   $('viewRoot').innerHTML=VIEWS[view].render(currentArg);
   if(VIEWS[view].wire)VIEWS[view].wire();
   updateBadges();
@@ -465,10 +466,10 @@ let loginScene=null;
 async function startLoginScene(){
   const canvas=$('loginScene');
   try{
-    const {startScene}=await import('/scene.js');
+    const {startLogin}=await import('/login3d.js');
     await Promise.race([document.fonts.ready,new Promise(r=>setTimeout(r,1500))]); // the name's size decides where the gold hangs
     if($('loginScreen').hidden)return;
-    loginScene=startScene(canvas,$('loginBox'));
+    loginScene=startLogin(canvas,$('loginBox'));
   }catch(e){console.warn('3D necklace:',e);}
   if(loginScene)canvas.classList.add('on');else $('loginScreen').classList.add('flat');
 }
@@ -568,23 +569,23 @@ function renderDashboard(){
   const points=buckets(dashRange,()=>1);
   const made=points.reduce((a,p)=>a+p.value,0);
   return `<div class="stack">
-  <section class="balance">
-    <div>
+  <section class="tray" id="tray" data-fill="${total?Math.min(1,Math.max(0,got/total)):1}"><div class="tray-in">
+    <div class="tray-due">
       <div class="lbl">Balance to collect</div>
       <div class="big">${fmtMoney(due)}</div>
-      <div class="bar"><span style="width:${total?Math.min(100,got/total*100).toFixed(1):0}%"></span></div>
-      <div class="lbl">${fmtMoney(got)} received of ${fmtMoney(total)}</div>
+      <i class="strand" data-piece="strand"><span style="width:${total?Math.min(100,got/total*100).toFixed(1):100}%"></span></i>
+      <div class="lbl">${total?`${fmtMoney(got)} received of ${fmtMoney(total)}`:'The strand turns gold as money comes in'}</div>
     </div>
-    <div class="rates">
-      <div><span class="lbl">22K per gram</span><b>${fmtMoney(+s.goldRate22k)}</b></div>
-      <div><span class="lbl">24K per gram</span><b>${fmtMoney(+s.goldRate24k)}</b></div>
-      <button onclick="openRates()">Update</button>
+    <div class="tray-rates">
+      <div data-turn="coin22"><i data-piece="coin22"></i><span class="lbl">22K per gram</span><b>${fmtMoney(+s.goldRate22k)}</b></div>
+      <div data-turn="coin24"><i data-piece="coin24"></i><span class="lbl">24K per gram</span><b>${fmtMoney(+s.goldRate24k)}</b></div>
+      <button onclick="openRates()">Update rates</button>
     </div>
-  </section>
+    <div class="tray-stages" role="group" aria-label="Orders by stage">
+      ${STAGES.map((st,i)=>{const l=orders.filter(o=>o.status===st),p=['bar','making','ring','box'][i];return `<button data-turn="${p}" onclick="showStage('${st}')"><i data-piece="${p}"></i><span><b>${l.length}</b>${st}<small>${fmtMoney(sum(l,'totalAmount'))}</small></span></button>`;}).join('')}
+    </div>
+  </div></section>
   ${late.length?`<button class="late" onclick="navigate('deliveries')">${icon('alert')}<span>${plural(late.length,'order')} past the delivery date</span>${icon('next')}</button>`:''}
-  <section class="stages" aria-label="Orders by stage">
-    ${STAGES.map(st=>{const l=orders.filter(o=>o.status===st);return `<button class="${stageClass(st)}" onclick="showStage('${st}')"><b>${l.length}</b><span>${st}</span><small>${fmtMoney(sum(l,'totalAmount'))}</small></button>`;}).join('')}
-  </section>
   <div class="cols">
     <div class="stack">
       <section class="card flush">
@@ -616,6 +617,29 @@ function showStage(s){orderFilter=s;orderSearch='';navigate('orders');}
 function wireDashboard(){
   wireSeg('dashSeg',v=>{dashRange=v;rerender();});
   wireChart();
+  mountTray();
+}
+/* the gold pieces on the dashboard, home3d.js; plain text and a bar where 3D can't run */
+let tray3d=null; // undefined after a failure
+async function mountTray(){
+  const put=()=>{
+    const el=$('tray');
+    if(!el||!tray3d)return;
+    const on=tray3d.mount(el,+el.dataset.fill);
+    el.classList.toggle('on',on);el.classList.toggle('flat',!on);
+    if(!on)tray3d=undefined;
+  };
+  if(tray3d===undefined){$('tray').classList.add('flat');return;}
+  if(tray3d){put();return;}
+  try{
+    const {createTray}=await import('/home3d.js');
+    await Promise.race([document.fonts.load('20px "Rozha One"'),new Promise(r=>setTimeout(r,1500))]); // struck into the coins
+    if(!tray3d){
+      tray3d=createTray();
+      tray3d.lost=()=>{tray3d=null;const el=$('tray');if(el){el.classList.remove('on');el.classList.add('flat');}};
+    }
+    put();
+  }catch(e){console.warn('3D tray:',e);tray3d=undefined;const el=$('tray');if(el)el.classList.add('flat');}
 }
 function openRates(){
   const s=Store.settings;

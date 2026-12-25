@@ -1,18 +1,21 @@
-// The login page's gold necklace on red velvet: real 3D, drawn with WebGL2 and no library.
-// app.js loads this only while the login page is showing and stops it after sign-in.
+// Draws gold jewellery on red velvet in real 3D, with WebGL2 and no library.
+// login3d.js hangs a necklace around the sign-in form; home3d.js lays out the dashboard's tray.
 //
-// Units are CSS pixels: x right, y up, z towards the viewer, (0,0,0) in the middle of the screen,
-// so the necklace can be fitted around the sign-in form at any screen size (see layout()).
+// Units are CSS pixels: x right, y up, z towards the viewer, (0,0,0) in the middle of the canvas,
+// so pieces can be placed exactly where the page's own text leaves room for them.
 
-const GOLD = 0, RUBY = 1;
+// what a piece is made of; BEAD is gold or dark glass depending on how far a strand is filled
+export const GOLD = 0, RUBY = 1, IVORY = 2, BEAD = 3, COIN22 = 4, COIN24 = 5, GEM = 6;
 const CLOTH_Z = -34; // how far the cloth lies behind the necklace
 
 /* ---------- shapes ---------- */
+const norm = (v) => { const l = Math.hypot(...v); return v.map((x) => x / l); };
 // Builds a closed surface from f(u, v) -> [x, y, z], u and v in 0..1, normals pointing outwards.
-function surface(f, nu, nv) {
+// loop: u runs around in a circle, so its ends must meet exactly.
+function surface(f, nu, nv, loop = false) {
   const pos = [], nrm = [], idx = [], e = 1e-3;
   for (let i = 0; i <= nu; i++) for (let j = 0; j <= nv; j++) {
-    const u = Math.min(Math.max(i / nu, 2e-3), 1 - 2e-3), v = j / nv;
+    const u = loop ? i / nu : Math.min(Math.max(i / nu, 2e-3), 1 - 2e-3), v = j / nv;
     const p = f(u, v), a = f(u + e, v), b = f(u - e, v), c = f(u, v + e), d = f(u, v - e);
     const s = [a[0] - b[0], a[1] - b[1], a[2] - b[2]], t = [c[0] - d[0], c[1] - d[1], c[2] - d[2]];
     let n = [s[1] * t[2] - s[2] * t[1], s[2] * t[0] - s[0] * t[2], s[0] * t[1] - s[1] * t[0]];
@@ -25,6 +28,37 @@ function surface(f, nu, nv) {
     idx.push(a, b, a + 1, a + 1, b, b + 1);
   }
   return { pos, nrm, idx };
+}
+// Flat, sharp-edged shapes: each polygon keeps its own normal. puff bends them a little towards the
+// corners, so a large flat side still catches the light like poured metal.
+function facets(polys, puff = 0) {
+  const pos = [], nrm = [], idx = [];
+  for (const q of polys) {
+    const [a, b, c] = q, s = [0, 1, 2].map((i) => b[i] - a[i]), t = [0, 1, 2].map((i) => c[i] - a[i]);
+    let n = [s[1] * t[2] - s[2] * t[1], s[2] * t[0] - s[0] * t[2], s[0] * t[1] - s[1] * t[0]];
+    const l = Math.hypot(...n) || 1, mid = [0, 1, 2].map((i) => q.reduce((m, v) => m + v[i], 0) / q.length);
+    const out = n[0] * mid[0] + n[1] * mid[1] + n[2] * mid[2] >= 0 ? 1 : -1, at = pos.length / 3; // shapes surround (0,0,0)
+    n = n.map((x) => (x / l) * out);
+    q.forEach((v) => { pos.push(...v); nrm.push(...norm(n.map((x, i) => x + v[i] * puff))); });
+    for (let i = 1; i < q.length - 1; i++) out > 0 ? idx.push(at, at + i, at + i + 1) : idx.push(at, at + i + 1, at + i);
+  }
+  return { pos, nrm, idx };
+}
+// Box of half-size 1 with bevelled edges; taper makes the top (y = 1) smaller, like a gold bar.
+function bevelBox(bx, by, bz, taper = 0, puff = 0) {
+  const P = (x, y, z) => { const k = 1 - (taper * (y + 1)) / 2; return [x * k, y, z * k]; }, polys = [];
+  for (const s of [-1, 1]) {
+    polys.push([[s, by - 1, bz - 1], [s, 1 - by, bz - 1], [s, 1 - by, 1 - bz], [s, by - 1, 1 - bz]]);
+    polys.push([[bx - 1, s, bz - 1], [1 - bx, s, bz - 1], [1 - bx, s, 1 - bz], [bx - 1, s, 1 - bz]]);
+    polys.push([[bx - 1, by - 1, s], [1 - bx, by - 1, s], [1 - bx, 1 - by, s], [bx - 1, 1 - by, s]]);
+    for (const t of [-1, 1]) {
+      polys.push([[s * (1 - bx), t, bz - 1], [s * (1 - bx), t, 1 - bz], [s, t * (1 - by), 1 - bz], [s, t * (1 - by), bz - 1]]);
+      polys.push([[s * (1 - bx), by - 1, t], [s * (1 - bx), 1 - by, t], [s, 1 - by, t * (1 - bz)], [s, by - 1, t * (1 - bz)]]);
+      polys.push([[bx - 1, s * (1 - by), t], [1 - bx, s * (1 - by), t], [1 - bx, s, t * (1 - bz)], [bx - 1, s, t * (1 - bz)]]);
+      for (const w of [-1, 1]) polys.push([[s, t * (1 - by), w * (1 - bz)], [s * (1 - bx), t, w * (1 - bz)], [s * (1 - bx), t * (1 - by), w]]);
+    }
+  }
+  return facets(polys.map((q) => q.map((v) => P(...v))), puff);
 }
 const PI = Math.PI, TAU = PI * 2, { sin, cos, abs, min, max, sqrt } = Math;
 
@@ -52,27 +86,54 @@ const SHAPES = {
     const c = (top + low) / 2, h = (top - low) / 2, b = -v * TAU;
     return [x, c + h * cos(b), 0.17 * Math.pow(max(0, 1 - x * x), 0.4) * sin(b)];
   }, 40, 20),
+  // finger ring standing up: radius 1 in the xy plane, flat inside, rounded outside
+  band: surface((u, v) => {
+    const a = u * TAU, b = v * TAU, r = 0.93 + 0.12 * max(-0.45, cos(b));
+    return [r * cos(a), r * sin(a), 0.19 * sin(b)];
+  }, 48, 16, true),
+  // coin of radius 1 facing the viewer, with a raised rim
+  coin: surface((u, v) => {
+    const P = [[0, 0.09], [0.4, 0.09], [0.8, 0.09], [0.84, 0.1], [0.87, 0.15], [0.96, 0.15], [1, 0.11], [1, -0.11], [0.96, -0.15], [0.87, -0.15], [0.84, -0.1], [0.8, -0.09], [0.4, -0.09], [0, -0.09]];
+    const k = u * (P.length - 1), i = min(P.length - 2, Math.floor(k)), f = k - i, b = v * TAU;
+    const r = P[i][0] + (P[i + 1][0] - P[i][0]) * f, z = P[i][1] + (P[i + 1][1] - P[i][1]) * f;
+    return [r * cos(b), r * sin(b), z];
+  }, 52, 44),
+  // cut stone, table up (+y), widest part of radius 1 at y = 0
+  gem: facets((() => {
+    const ring = (r, y, off) => Array.from({ length: 8 }, (_, i) => { const a = ((i + off) * TAU) / 8; return [r * cos(a), y, r * sin(a)]; });
+    const T = ring(0.56, 0.36, 0), M = ring(0.86, 0.2, 0.5), G = ring(1, 0, 0), L = ring(0.5, -0.42, 0.5), out = [T];
+    for (let i = 0; i < 8; i++) {
+      const j = (i + 1) % 8, h = (i + 7) % 8;
+      out.push([T[i], T[j], M[i]], [T[i], M[i], G[i], M[h]], [G[i], M[i], G[j]], [G[i], G[j], L[i]], [G[i], L[i], [0, -0.82, 0], L[h]]);
+    }
+    return out;
+  })()),
+  box: bevelBox(0.07, 0.07, 0.07, 0, 0.1),
+  bar: bevelBox(0.05, 0.14, 0.1, 0.26, 0.24),
 };
-const moonLow = (x) => -0.72 * sqrt(max(0, 1 - x * x));
+export const moonLow = (x) => -0.72 * sqrt(max(0, 1 - x * x));
 
-/* ---------- the necklace ---------- */
-// box: the sign-in form's place on the screen; mode: "wrap" (necklace hangs around the form),
-// "above" (phones: above the name) or "side" (low, wide screens: beside the form).
-function layout(W, H, box, mode) {
-  const parts = { ball: [], petal: [], drop: [], ring: [], moon: [] };
-  const glints = [];
-  let cx = 0, depthTop = H / 2, depthLow = -H / 2;
+/* ---------- jeweller's kit ---------- */
+// Collects the pieces of one picture. top/low: where sway starts and where it is full.
+export function kit(top, low) {
+  const parts = {}, glints = [], groups = [[0, 0, 0, 0]];
+  for (const name of Object.keys(SHAPES)) parts[name] = [];
 
-  // axes: three column vectors; o: position; pivot/swing: what it dangles from; yaw: turns with the pendant
+  // o: position (inside its group if it has one), sx/sy/sz: size, angle: turn in the picture plane.
+  // opt: pivot = it dangles from there; group = turns with that group; t = place along a filling strand;
+  //      flat = lies on its back (its y axis towards the viewer)
   const put = (shape, o, sx, sy, sz, angle, kind, opt = {}) => {
-    const c = cos(angle), s = sin(angle), p = opt.pivot || o;
-    const d = max(0, min(1.15, (depthTop - o[1]) / (depthTop - depthLow)));
+    const c = cos(angle), s = sin(angle), p = opt.pivot || o, g = opt.group || 0;
+    const d = max(0, min(1.15, (top - o[1] - groups[g][1]) / (top - low)));
+    const axes = opt.flat ? [c * sx, s * sx, 0, 0, 0, sy, s * sz, -c * sz, 0] : [c * sx, s * sx, 0, -s * sy, c * sy, 0, 0, 0, sz];
     parts[shape].push(
-      c * sx, s * sx, 0, o[0], -s * sy, c * sy, 0, o[1], 0, 0, sz, o[2],
-      p[0], p[1], p[2], opt.pivot ? 1 : 0, kind, (o[0] * 0.021 + o[1] * 0.013) % TAU, d * d, opt.yaw || 0);
+      axes[0], axes[1], axes[2], o[0], axes[3], axes[4], axes[5], o[1], axes[6], axes[7], axes[8], o[2],
+      opt.t === undefined ? p[0] : opt.t, p[1], p[2], opt.pivot ? 1 : 0, kind, (o[0] * 0.021 + o[1] * 0.013) % TAU, d * d, g);
   };
   const ball = (o, r, kind = GOLD, opt) => put("ball", o, r, r, r, 0, kind, opt);
-  const glint = (o, size, opt = {}) => glints.push(o[0], o[1], o[2], size, Math.random(), Math.random(), 0, opt.yaw || 0);
+  const glint = (o, size, opt = {}) => glints.push(o[0], o[1], o[2], size, Math.random(), Math.random(), 0, opt.group || 0);
+  // pieces that turn together about a vertical line through (x, y, z), tipped towards the viewer
+  const group = (x, y, z, tilt = 0) => groups.push([x, y, z, tilt]) - 1;
 
   const flower = (o, r, angle = 0, opt = {}) => {
     for (let i = 0; i < 8; i++) {
@@ -93,98 +154,25 @@ function layout(W, H, box, mode) {
     if (len > 16) glint([o[0] - len * 0.06, y - len * 0.5, o[2] + len * 0.35], len * 0.75, opt);
   };
 
-  // A strand hangs from (cx ± X, top) down to (cx, low). A larger p makes the bottom rounder.
-  const strand = (X, top, low, p, step, each) => {
-    const at = (x) => low + (top - low) * Math.pow(abs(x) / X, p);
-    const pts = []; // x of each place, measured along the strand from its lowest point
-    for (let x = 0, left = step, dx = 0.5; x < X && pts.length < 400; x += dx) {
-      if (!pts.length) { pts.push(0); continue; }
-      left -= Math.hypot(dx, at(x) - at(x - dx));
-      if (left <= 0) { pts.push(x); left += step; }
-    }
-    pts.forEach((x, i) => {
-      for (const s of i ? [-1, 1] : [1]) {
-        const slope = Math.atan2(at(x + 1) - at(x), 1) * s;
-        each([cx + s * x, at(x), 0], i, slope);
-      }
-    });
-  };
-  // big bead, small bead, big bead ... with something special every `every` beads
-  const beads = (X, top, low, p, r, z, every, special, skip = 0) => {
-    strand(X, top, low, p, r * 1.62, (o, i, slope) => {
-      o[2] = z;
-      if (i < skip) return;
-      if (i % every === 0) { special(o, slope, i); return; }
-      if (special.clear && (i % every === 1 || i % every === every - 1)) return;
-      if (i % 2) ball(o, r * 0.62); else ball(o, r);
-    });
-  };
-
-  const pendant = (o, w) => { // o: where it joins the strand, w: half its width
-    const yaw = { yaw: 1 }, y = o[1] - w * 0.12, z = o[2];
-    put("moon", [o[0], y, z], w, w, w, 0, GOLD, yaw);
-    for (let i = -5; i <= 5; i++) { // rubies set in the half-moon
-      const x = i / 6.2, yy = moonLow(x) * 0.66 - 0.03, r = w * (0.062 - 0.004 * abs(i));
-      const q = [o[0] + x * w, y + yy * w, z + w * 0.15 * Math.pow(1 - x * x, 0.4)];
-      ball(q, r, RUBY, yaw); put("ring", q, r * 1.12, r * 1.12, r * 1.6, 0, GOLD, yaw);
-      if (i % 2 === 0) glint([q[0], q[1], q[2] + r], r * 3.4, yaw);
-    }
-    for (let i = 0; i <= 44; i++) { // rows of tiny beads along both edges
-      const x = -cos((i / 44) * PI);
-      ball([o[0] + x * w, y + moonLow(x) * w, z + w * 0.03], w * 0.036, GOLD, yaw);
-      if (abs(x) < 0.94) ball([o[0] + x * w, y - 0.1 * (1 - x * x) * w, z + w * 0.05], w * 0.026, GOLD, yaw);
-    }
-    const n = 9; // drops along the lower edge, the longest in the middle
-    for (let i = 0; i < n; i++) {
-      const k = (i - (n - 1) / 2) / ((n - 1) / 2), x = k * 0.93, len = w * (0.5 - 0.24 * abs(k));
-      drop([o[0] + x * w, y + moonLow(x) * w - w * 0.02, z], len, yaw);
-    }
-    flower([o[0], o[1], z + w * 0.2], w * 0.46, 0, yaw);
-  };
-  const PENDANT_H = 1.52; // height of the pendant below its joint, in half-widths
-
-  const flowers = (r) => Object.assign((o, slope) => flower([o[0], o[1], o[2]], r, slope), { clear: true });
-  const drops = (r, len) => (o) => { ball(o, r * 1.35); drop([o[0], o[1] - r * 1.1, o[2]], len); };
-
-  if (mode === "wrap") {
-    const top = H / 2 + 26, formLow = H / 2 - box.bottom, room = H - box.bottom;
-    const w = max(40, min(124, room * 0.31)), r = max(5.4, min(12, w * 0.102));
-    const low = -H / 2 + max(8, room * 0.05) + w * PENDANT_H; // where the pendant joins
-    const X = min(W * 0.47, 860), need = box.width / 2 + 34;
-    // the inner strand must clear the form's lower corners; p is solved from that
-    const inLow = min(formLow - 20, low + w * 1.0), inX = X * 0.86;
-    const fit = (x, l, y) => max(1.9, min(5, Math.log(max(0.02, (y - l) / (top - l))) / Math.log(min(0.92, x / inX))));
-    depthLow = low;
-    beads(inX, top, inLow, fit(need, inLow, formLow), r * 0.72, 4, 7, drops(r * 0.72, r * 3.1));
-    beads(X, top, low, max(1.9, fit(need, inLow, formLow) * 0.94), r, 0, 9, flowers(r * 2.5), 3);
-    pendant([cx, low, 4], w);
-  } else {
-    const side = mode === "side";
-    const half = side ? box.left / 2 - 12 : W / 2;
-    cx = side ? -W / 2 + box.left / 2 : 0;
-    const room = side ? H - 14 : box.top - 14, top = H / 2 + 20;
-    const w = max(34, min(120, min(room * 0.2, half * 0.42))), r = max(3.6, w * 0.088);
-    const low = H / 2 - room + w * PENDANT_H, full = top - low, X = min(half * 0.98, full * 1.15);
-    depthLow = low;
-    beads(X * 0.52, top, top - full * 0.44, 2, r * 0.62, 6, 9, flowers(r * 1.5));
-    beads(X * 0.78, top, top - full * 0.72, 2, r * 0.72, 3, 7, drops(r * 0.72, r * 2.9));
-    beads(X, top, low, 2, r, 0, 9, flowers(r * 2.4), 3);
-    pendant([cx, low, 4], w);
-  }
-  return { parts, glints, cx, low: depthLow };
+  return { parts, glints, groups, put, ball, glint, group, flower, drop };
 }
 
 /* ---------- shaders ---------- */
 const COMMON = `#version 300 es
 precision highp float; precision highp sampler2DShadow;`;
 
+const GROUPS = `
+uniform vec4 uGroups[12]; uniform float uTurns[12];
+mat2 turn(float a){ float c=cos(a), s=sin(a); return mat2(c,s,-s,c); }
+vec3 inGroup(vec3 p, int g){ p.xz = turn(uTurns[g])*p.xz; p.yz = turn(uGroups[g].w)*p.yz; return p; }`;
+
 const PIECE_VS = `${COMMON}
 layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNrm;
 layout(location=2) in vec4 iX; layout(location=3) in vec4 iY; layout(location=4) in vec4 iZ;
 layout(location=5) in vec4 iPivot; layout(location=6) in vec4 iInfo;
-uniform mat4 uVP; uniform float uTime; uniform vec4 uSway; uniform vec2 uAxis;
-out vec3 vP; out vec3 vN; flat out float vKind;
-mat2 turn(float a){ float c=cos(a), s=sin(a); return mat2(c,s,-s,c); }
+uniform mat4 uVP; uniform float uTime; uniform vec4 uSway;
+out vec3 vP; out vec3 vN; out vec3 vL; out vec3 vAx; out vec3 vAy; flat out float vKind; flat out float vT;
+${GROUPS}
 void main(){
   mat3 A = mat3(iX.xyz, iY.xyz, iZ.xyz);
   vec3 p = A*aPos + vec3(iX.w, iY.w, iZ.w);
@@ -193,9 +181,11 @@ void main(){
     mat2 z = turn(sin(uTime*2.2 + iInfo.y)*.035 + uSway.z), x = turn(sin(uTime*1.7 + iInfo.y*2.)*.06 + uSway.w);
     p -= iPivot.xyz; p.xy = z*p.xy; n.xy = z*n.xy; p.yz = x*p.yz; n.yz = x*n.yz; p += iPivot.xyz;
   }
-  if (iInfo.w > 0.) { mat2 y = turn(uAxis.y); p.x -= uAxis.x; p.xz = y*p.xz; n.xz = y*n.xz; p.x += uAxis.x; }
+  vAx = normalize(A[0]); vAy = normalize(A[1]);
+  int g = int(iInfo.w);
+  if (g > 0) { p = inGroup(p, g) + uGroups[g].xyz; n = inGroup(n, g); vAx = inGroup(vAx, g); vAy = inGroup(vAy, g); }
   p.xz += uSway.xy*iInfo.z;
-  vP = p; vN = n; vKind = iInfo.x;
+  vP = p; vN = n; vL = aPos; vKind = iInfo.x; vT = iPivot.x;
   gl_Position = uVP*vec4(p, 1.);
 }`;
 
@@ -210,7 +200,8 @@ float lit(vec3 p, float blur){
 vec3 film(vec3 c){ c = c*(2.51*c + .03)/(c*(2.43*c + .59) + .14); return pow(clamp(c, 0., 1.), vec3(1./2.2)); }`;
 
 const PIECE_FS = `${COMMON}
-in vec3 vP; in vec3 vN; flat in float vKind; uniform vec3 uEye; out vec4 o;
+in vec3 vP; in vec3 vN; in vec3 vL; in vec3 vAx; in vec3 vAy; flat in float vKind; flat in float vT;
+uniform vec3 uEye; uniform float uFill; uniform sampler2D uStamp; out vec4 o;
 ${LIGHT}
 // the room the gold reflects: a lamp that follows the pointer, a window, red cloth all around
 vec3 room(vec3 d, float soft){
@@ -224,14 +215,38 @@ vec3 room(vec3 d, float soft){
   return c;
 }
 void main(){
-  vec3 n = normalize(vN), v = normalize(uEye - vP), r = reflect(-v, n), h = normalize(uKey + v);
+  vec3 n = normalize(vN), f0 = vec3(1., .60, .16);
+  int kind = int(vKind + .5);
+  if (kind == 4 || kind == 5) { // coin: the lettering is pressed into the normal
+    f0 = kind == 4 ? vec3(1., .64, .22) : vec3(1., .54, .09);
+    vec2 q = vL.xy*vec2(vL.z < 0. ? -1. : 1., 1.); float r = length(q), e = .012;
+    if (r < .82) {
+      vec2 u = vec2(q.x*.25 + (kind == 4 ? .25 : .75), .5 - q.y*.5);
+      float x = textureLod(uStamp, u + vec2(e*.25, 0.), 1.2).r - textureLod(uStamp, u - vec2(e*.25, 0.), 1.2).r;
+      float y = textureLod(uStamp, u - vec2(0., e*.5), 1.2).r - textureLod(uStamp, u + vec2(0., e*.5), 1.2).r;
+      n = normalize(n - (normalize(vAx)*x*(vL.z < 0. ? -1. : 1.) + normalize(vAy)*y)*.95);
+      f0 *= mix(.5, 1.15, textureLod(uStamp, u, 1.).r); // letters polished, field matt
+    }
+  }
+  vec3 v = normalize(uEye - vP), r = reflect(-v, n), h = normalize(uKey + v);
   float nv = max(dot(n, v), 0.), nl = max(dot(n, uKey), 0.), s = lit(vP + n*1.5, 1.2);
   float hidden = mix(.38, 1., smoothstep(-.75, .55, n.z)); // darker where it turns to the cloth
   vec3 c;
-  if (vKind < .5) {
-    vec3 f0 = vec3(1., .60, .16), f = f0 + (1. - f0)*pow(1. - nv, 5.)*.6;
+  if (kind == 0 || kind == 4 || kind == 5 || (kind == 3 && vT <= uFill)) {
+    vec3 f = f0 + (1. - f0)*pow(1. - nv, 5.)*.6;
     c = room(r, .12)*f*mix(.5, 1., s)*hidden;
     c += f0*nl*s*.13 + mix(f, vec3(1.), .35)*pow(max(dot(n, h), 0.), 130.)*2.6*s;
+  } else if (kind == 2) { // ivory lacquer box
+    c = vec3(.80,.60,.44)*(.13 + .95*nl*mix(.25, 1., s))*hidden + room(r, .2)*(.03 + .5*pow(1. - nv, 4.));
+  } else if (kind == 3) { // not filled yet: dark glass
+    c = vec3(.030,.001,.004) + vec3(.16,.002,.008)*pow(max(dot(n, normalize(vec3(-uKey.xy, .5))), 0.), 2.);
+    c += room(r, .02)*(.035 + .5*pow(1. - nv, 5.)) + vec3(1.,.8,.75)*pow(max(dot(n, h), 0.), 160.)*.9*s;
+  } else if (kind == 6) { // cut ruby: light broken up by the facets on its far side
+    vec3 d = refract(-v, n, .57), q = vL + d*vec3(1.1, .9, 1.1);
+    float a = fract(atan(q.z, q.x)*1.27 + .25), w = abs(a - .5)*2., t = fract(length(q.xz)*2.3 - d.y);
+    float fire = pow(w, 3.)*.8 + pow(abs(t - .5)*2., 4.)*.55 + .5*pow(max(dot(reflect(d, vec3(0.,1.,0.)), uKey), 0.), 4.);
+    c = mix(vec3(.10,.0,.008), vec3(1.05,.012,.045), clamp(fire, 0., 1.))*mix(.55, 1., s) + vec3(.5,.10,.10)*pow(w, 14.);
+    c += room(r, .05)*(.07 + .9*pow(1. - nv, 5.)) + vec3(1.,.95,.9)*pow(max(dot(n, h), 0.), 90.)*2.*s;
   } else {
     // ruby: dark red glass, bright on the side away from the lamp, hard white highlight
     float through = pow(max(dot(n, normalize(vec3(-uKey.xy, .55))), 0.), 2.4);
@@ -280,11 +295,11 @@ void main(){
 
 const GLINT_VS = `${COMMON}
 layout(location=0) in vec2 aPos; layout(location=1) in vec4 iPos; layout(location=2) in vec4 iRnd;
-uniform mat4 uVP; uniform vec3 uKey; uniform vec4 uSway; uniform vec2 uAxis; uniform float uLow, uTop;
+uniform mat4 uVP; uniform vec3 uKey; uniform vec4 uSway; uniform float uLow, uTop; ${GROUPS}
 out vec2 vUV; out float vA;
 void main(){
   vec3 p = iPos.xyz;
-  if (iRnd.w > 0.) { float c = cos(uAxis.y), s = sin(uAxis.y); p.x -= uAxis.x; p.xz = mat2(c,s,-s,c)*p.xz; p.x += uAxis.x; }
+  int g = int(iRnd.w); if (g > 0) p = inGroup(p, g) + uGroups[g].xyz;
   float d = clamp((uTop - p.y)/(uTop - uLow), 0., 1.15); p.xz += uSway.xy*d*d;
   // each stone flashes only when the lamp passes one particular angle
   vec2 a = uKey.xy - (iRnd.xy - .5)*vec2(1.1, .5) - vec2(0., .45);
@@ -299,7 +314,6 @@ void main(){ vec2 a = abs(vUV); float r = length(vUV);
 
 /* ---------- small matrix helpers (column-major) ---------- */
 const mul = (a, b) => { const o = new Float32Array(16); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) for (let k = 0; k < 4; k++) o[c * 4 + r] += a[k * 4 + r] * b[c * 4 + k]; return o; };
-const norm = (v) => { const l = Math.hypot(...v); return v.map((x) => x / l); };
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 function look(eye, up) { // towards (0,0,0)
@@ -308,8 +322,12 @@ function look(eye, up) { // towards (0,0,0)
 }
 
 /* ---------- running it ---------- */
-// Returns { nudge, stop } or null when the device has no WebGL2.
-export function startScene(canvas, box) {
+// scene.compose(W, H) returns a kit() with its pieces placed, plus { low, calm }.
+// scene.turns(now, swing, t, dt) returns how far each group is turned (index 0 is not a group).
+// scene.watch: elements whose size matters. scene.stamp: picture pressed into the coins.
+// scene.rest: stop drawing after so many quiet seconds. scene.lost(): the graphics card dropped us.
+// Returns the running scene, or null when the device has no WebGL2.
+export function startScene(canvas, scene) {
   const gl = canvas.getContext("webgl2", { antialias: true, alpha: false });
   if (!gl) return null;
   const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -363,19 +381,21 @@ export function startScene(canvas, box) {
   gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, shadowTex, 0);
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 
+  const stampTex = gl.createTexture();
+  if (scene.stamp) {
+    gl.bindTexture(gl.TEXTURE_2D, stampTex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, scene.stamp);
+    gl.generateMipmap(gl.TEXTURE_2D);
+  }
+
   let W = 0, H = 0, D = 1, dpr = min(devicePixelRatio || 1, 2), view = null, stars = 0;
   function measure() {
     W = canvas.clientWidth; H = canvas.clientHeight;
     if (!W || !H) return;
-    const r = box.getBoundingClientRect(), c = canvas.getBoundingClientRect();
-    const b = { left: r.left - c.left, top: r.top - c.top + box.offsetParent.scrollTop, width: r.width };
-    b.bottom = b.top + r.height;
-    const mid = b.left + b.width / 2;
-    const mode = mid > W * 0.58 ? "side" : W >= 720 && H - b.bottom > 120 ? "wrap" : "above";
     canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
     D = max(1100, max(W, H) * 1.15);
-    view = layout(W, H, b, mode);
-    view.calm = mode === "wrap" ? 0.34 : 0.5; // flatter cloth behind the form
+    view = scene.compose(W, H);
+    view.spots = new Float32Array(48); view.spots.set(view.groups.flat());
     for (const [name, m] of Object.entries(meshes)) {
       const data = new Float32Array(view.parts[name]);
       gl.bindBuffer(gl.ARRAY_BUFFER, m.inst); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW); m.count = data.length / 20;
@@ -384,13 +404,17 @@ export function startScene(canvas, box) {
   }
 
   /* pointer or phone tilt -> lamp and camera; the necklace follows like something heavy */
-  const aim = { x: -0.25, y: 0.1, used: 0 }, now = { x: -0.25, y: 0.1 }, swing = { x: 34, v: 0 };
-  const onPointer = (e) => { aim.x = (e.clientX / innerWidth) * 2 - 1; aim.y = 1 - (e.clientY / innerHeight) * 2; aim.used = performance.now(); };
+  const aim = { x: -0.25, y: 0.1, used: 0 }, now = { x: -0.25, y: 0.1 }, swing = { x: 34, v: 0 }, fill = { now: 0, to: 0 };
+  let stirred = performance.now(); // when somebody last touched anything
+  const onPointer = (e) => { aim.x = (e.clientX / innerWidth) * 2 - 1; aim.y = 1 - (e.clientY / innerHeight) * 2; aim.used = performance.now(); wake(); };
   const onTilt = (e) => {
     if (e.gamma === null) return;
-    aim.x = max(-1, min(1, e.gamma / 28)); aim.y = max(-1, min(1, (48 - e.beta) / 32)); aim.used = performance.now();
+    const x = max(-1, min(1, e.gamma / 28)), y = max(-1, min(1, (48 - e.beta) / 32));
+    if (abs(x - aim.x) + abs(y - aim.y) > 0.12) wake(); // a phone lying on the table is not being used
+    aim.x = x; aim.y = y; aim.used = performance.now();
   };
 
+  let raf = 0, last = 0, stopped = false, away = false, frames = 0, spent = 0, frozen = still;
   function draw(ms, dt) {
     if (!view || gl.isContextLost()) return;
     const t = ms / 1000;
@@ -401,18 +425,21 @@ export function startScene(canvas, box) {
     swing.x = max(-46, min(46, swing.x + swing.v * dt));
 
     const key = norm([-0.12 + now.x * 0.62, 0.52 + now.y * 0.24, 0.8]);
-    const eye = [now.x * D * 0.09, now.y * D * 0.06, D], f = (2 * D) / H, near = D * 0.3, far = D * 2;
+    const eye = [now.x * min(D * 0.09, 95), now.y * min(D * 0.06, 70), D], f = (2 * D) / H, near = D * 0.3, far = D * 2;
     const proj = new Float32Array([(f * H) / W, 0, 0, 0, 0, f, 0, 0, 0, 0, (far + near) / (near - far), -1, 0, 0, (2 * far * near) / (near - far), 0]);
     const vp = mul(proj, look(eye, [0, 1, 0]));
     const R = Math.hypot(W, H) * 0.54, L = R * 1.4;
     const lightVP = mul(new Float32Array([1 / R, 0, 0, 0, 0, 1 / R, 0, 0, 0, 0, -1 / L, 0, 0, 0, -1, 1]), look(key.map((x) => x * L), [0, 1, 0]));
     const sway = [swing.x + sin(t * 0.9) * 2, sin(t * 0.7) * 3, -swing.v * 0.0016, sin(t * 0.8) * 0.02];
-    const axis = [view.cx, now.x * 0.3 + swing.x * 0.006 + sin(t * 0.6) * 0.05];
+    const turns = new Float32Array(12); turns.set(scene.turns(now, swing, t, dt));
+    fill.now += (fill.to - fill.now) * (frozen ? 1 : 1 - Math.exp(-dt * 2.6));
+    if (abs(fill.to - fill.now) < 0.002) fill.now = fill.to;
 
     const pieces = (prog, matrix) => {
       gl.useProgram(prog.p); const u = prog.u;
-      gl.uniformMatrix4fv(u.uVP, false, matrix); gl.uniform1f(u.uTime, t); gl.uniform4fv(u.uSway, sway); gl.uniform2fv(u.uAxis, axis);
-      if (u.uShadow) light(u);
+      gl.uniformMatrix4fv(u.uVP, false, matrix); gl.uniform1f(u.uTime, t); gl.uniform4fv(u.uSway, sway);
+      gl.uniform4fv(u["uGroups[0]"], view.spots); gl.uniform1fv(u["uTurns[0]"], turns);
+      if (u.uShadow) { light(u); gl.uniform1f(u.uFill, fill.now); gl.uniform1i(u.uStamp, 1); }
       for (const m of Object.values(meshes)) { gl.bindVertexArray(m.vao); gl.drawElementsInstanced(gl.TRIANGLES, m.size, gl.UNSIGNED_SHORT, 0, m.count); }
     };
     const light = (u) => {
@@ -422,6 +449,7 @@ export function startScene(canvas, box) {
 
     gl.enable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.enable(gl.CULL_FACE);
     gl.bindFramebuffer(gl.FRAMEBUFFER, shadowFbo); gl.viewport(0, 0, SHADOW, SHADOW); gl.clear(gl.DEPTH_BUFFER_BIT);
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, stampTex);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, null);
     pieces(caster, lightVP);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, canvas.width, canvas.height); gl.clear(gl.DEPTH_BUFFER_BIT);
@@ -432,17 +460,18 @@ export function startScene(canvas, box) {
     gl.bindVertexArray(clothVao); gl.drawElements(gl.TRIANGLES, cells.length, gl.UNSIGNED_SHORT, 0);
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.disable(gl.DEPTH_TEST);
     gl.useProgram(star.p); const u = star.u;
-    gl.uniformMatrix4fv(u.uVP, false, vp); gl.uniform3fv(u.uKey, key); gl.uniform4fv(u.uSway, sway); gl.uniform2fv(u.uAxis, axis);
+    gl.uniformMatrix4fv(u.uVP, false, vp); gl.uniform3fv(u.uKey, key); gl.uniform4fv(u.uSway, sway);
+    gl.uniform4fv(u["uGroups[0]"], view.spots); gl.uniform1fv(u["uTurns[0]"], turns);
     gl.uniform1f(u.uLow, view.low); gl.uniform1f(u.uTop, H / 2);
     gl.bindVertexArray(starVao); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, stars);
     gl.bindVertexArray(null);
   }
 
-  let raf = 0, last = 0, stopped = false, frames = 0, spent = 0, frozen = still;
-  const once = () => { swing.x = swing.v = 0; draw(2600, 0.016); };
+    const once = () => { swing.x = swing.v = 0; draw(2600, 0.016); };
   function frame(ms) {
     raf = 0;
-    if (stopped) return;
+    if (stopped || away) return;
+    if (scene.rest && performance.now() - stirred > scene.rest * 1000) return;
     const dt = min((ms - (last || ms - 16)) / 1000, 0.05);
     // a slow phone gets fewer pixels first, and a still picture if that is not enough
     if (last && frames++ > 4) spent += ms - last;
@@ -455,23 +484,35 @@ export function startScene(canvas, box) {
     draw(ms, dt);
     raf = requestAnimationFrame(frame);
   }
-  const play = () => { if (!raf && !stopped && !frozen && !document.hidden) { last = 0; raf = requestAnimationFrame(frame); } };
-  const pause = () => { if (document.hidden) { cancelAnimationFrame(raf); raf = 0; } else play(); };
-  const refit = () => { measure(); if (frozen) once(); };
+  const play = () => { if (!raf && !stopped && !away && !frozen && !document.hidden) { last = 0; raf = requestAnimationFrame(frame); } };
+  const wake = () => { stirred = performance.now(); play(); };
+  const halt = () => { cancelAnimationFrame(raf); raf = 0; };
+  const pause = () => { if (document.hidden) halt(); else wake(); };
+  const refit = () => { if (stopped || away) return; measure(); if (frozen) once(); else if (!raf) draw(performance.now(), 0.016); };
+  const onLost = (e) => { if (stopped) return; e.preventDefault(); api.stop(); if (scene.lost) scene.lost(); };
 
-  measure();
-  const watch = new ResizeObserver(refit); watch.observe(canvas); watch.observe(box);
-  document.addEventListener("visibilitychange", pause);
-  if (!still) { addEventListener("pointermove", onPointer, { passive: true }); if (phone) addEventListener("deviceorientation", onTilt); }
-  if (frozen) once(); else { draw(performance.now(), 0.016); play(); }
-
-  return {
-    nudge() { swing.v += 130; }, // a wrong password shakes the necklace
+  const watch = new ResizeObserver(refit);
+  const api = {
+    nudge() { swing.v += 130; wake(); }, // a wrong password shakes the necklace
+    wake,
+    // share of the BEAD strand that is gold, 0 to 1
+    fill(x, quick) { fill.to = x; if (quick) fill.now = x; },
+    // the canvas was moved into a freshly drawn page
+    show(elements) {
+      away = false; watch.disconnect(); [canvas, ...elements].forEach((el) => watch.observe(el));
+      measure(); if (frozen) once(); else { draw(performance.now(), 0.016); wake(); }
+    },
+    hide() { away = true; halt(); watch.disconnect(); },
     stop() {
-      stopped = true; cancelAnimationFrame(raf); watch.disconnect();
-      document.removeEventListener("visibilitychange", pause);
-      removeEventListener("pointermove", onPointer); removeEventListener("deviceorientation", onTilt);
+      stopped = true; halt(); watch.disconnect();
+      document.removeEventListener("visibilitychange", pause); canvas.removeEventListener("webglcontextlost", onLost);
+      removeEventListener("pointermove", onPointer); removeEventListener("pointerdown", wake); removeEventListener("deviceorientation", onTilt);
       const lose = gl.getExtension("WEBGL_lose_context"); if (lose) lose.loseContext();
     },
   };
+  document.addEventListener("visibilitychange", pause); canvas.addEventListener("webglcontextlost", onLost);
+  addEventListener("pointerdown", wake, { passive: true });
+  if (!still) { addEventListener("pointermove", onPointer, { passive: true }); if (phone) addEventListener("deviceorientation", onTilt); }
+  api.show(scene.watch || []);
+  return api;
 }

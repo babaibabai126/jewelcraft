@@ -36,7 +36,7 @@ svg{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 
 /* ---------- cloth + stitching, shared by the sidebar and dashboard band ---------- */
-.sidebar,.topbar .top-brand,.balance{
+.sidebar,.topbar .top-brand{
   background-color:var(--khata);
   background-image:repeating-linear-gradient(0deg,rgba(255,255,255,.028) 0 1px,transparent 1px 3px),repeating-linear-gradient(90deg,rgba(0,0,0,.05) 0 1px,transparent 1px 3px);
   color:#fff;
@@ -45,7 +45,7 @@ svg{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:
 .wordmark small{display:block;font:600 10.5px/1 var(--body);letter-spacing:.115em;margin-top:5px;color:var(--gold-lit)}
 
 /* ---------- login ---------- */
-/* One sheet of red velvet with the 3D necklace (scene.js) hanging on it. scene.js reads where
+/* One sheet of red velvet with the 3D necklace (login3d.js) hanging on it. It reads where
    .login-box is and fits the necklace around it: move the box here, the gold follows. */
 #loginScreen{position:fixed;inset:0;z-index:50;overflow:auto;color:#fff;background:radial-gradient(90% 90% at 42% 34%,#8E1427,#4A0713 62%,#260309) var(--khata);display:flex;flex-direction:column;align-items:center}
 #loginScene{position:fixed;inset:0;width:100%;height:100%;opacity:0;transition:opacity .9s ease}
@@ -127,7 +127,7 @@ svg{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:
 .icon-btn{position:relative;width:44px;height:44px;display:grid;place-items:center;border-radius:10px;color:var(--muted)}
 .icon-btn:hover{background:var(--field);color:var(--ink)}
 .badge-dot{position:absolute;top:10px;right:10px;width:9px;height:9px;border-radius:50%;background:var(--due);border:2px solid #fff;box-sizing:content-box}
-main{margin-left:var(--side);padding:calc(var(--top) + 28px) 28px 64px}
+main{container-type:inline-size;margin-left:var(--side);padding:calc(var(--top) + 28px) 28px 64px}
 #viewRoot{max-width:1180px;margin:0 auto}
 .tabbar{display:none}
 
@@ -185,24 +185,40 @@ main{margin-left:var(--side);padding:calc(var(--top) + 28px) 28px 64px}
 .thumb i{position:absolute;right:3px;bottom:3px;padding:0 5px;border-radius:5px;background:rgba(35,20,23,.78);color:#fff;font:600 12px/18px var(--body)}
 
 /* ---------- dashboard ---------- */
-.balance{border-radius:16px;padding:24px 28px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:20px 32px;align-items:end;position:relative}
-.balance::after{content:"";position:absolute;inset:7px;border:2px dashed var(--thread);opacity:.4;border-radius:11px;pointer-events:none}
-.balance .lbl{color:#F6DEE1}
-.balance .big{font-size:clamp(38px,6vw,56px);line-height:1.05;font-weight:700;letter-spacing:-.01em}
-.balance .bar{height:8px;border-radius:4px;background:rgba(255,255,255,.2);margin:16px 0 8px;overflow:hidden;max-width:520px}
-.balance .bar span{display:block;height:100%;border-radius:4px;background:#fff}
-.rates{display:flex;gap:22px;align-items:end}
-.rates div{white-space:nowrap}
-.rates b{display:block;font-size:20px;font-weight:600;color:var(--gold-lit);line-height:1.2}
-.rates button{min-height:44px;padding:0 14px;border:1px solid rgba(255,255,255,.4);border-radius:10px;font-weight:600;position:relative;z-index:1}
-.rates button:hover{background:rgba(255,255,255,.12)}
-.stages{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden}
-.stages button{--c:var(--pending);padding:16px 18px;border-top:4px solid var(--c);position:relative}
-.stages button+button{border-left:1px solid var(--line)}
-.stages button:hover{background:var(--field)}
-.stages b{display:block;font-size:34px;line-height:1.1;font-weight:700}
-.stages span{display:block;font-weight:600}
-.stages small{display:block;font-size:14px;color:var(--muted)}
+/* The tray: red velvet from edge to edge with gold pieces (home3d.js) lying in the places marked
+   data-piece. .flat is the same page without 3D. */
+.tray{position:relative;margin:-28px 0 4px;color:#fff;background:radial-gradient(75% 110% at 45% 35%,#8E1427,#5A0A18 60%,#360510);display:grid;isolation:isolate}
+@supports(width:1cqw){.tray{margin-inline:calc(50% - 50cqw - 28px)}}
+.tray-3d{position:absolute;inset:0;width:100%;height:100%;z-index:-1;opacity:0;transition:opacity .7s ease}
+.tray.on .tray-3d{opacity:1}
+.tray-in{width:100%;max-width:1236px;margin:0 auto;padding:36px 44px 34px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:26px 48px;align-content:space-between;min-height:min(58vh,540px)}
+.tray .lbl{color:#F8DFE0}
+.tray .big{font-size:clamp(40px,5.4vw,64px);line-height:1.05;font-weight:700;letter-spacing:-.01em;text-shadow:0 2px 10px rgba(40,0,8,.45)}
+.tray i{display:block;flex:none}
+.tray-due .strand{height:58px;max-width:660px;margin:6px 0 2px -12px}
+.strand span{display:none}
+.tray-rates{display:grid;grid-template-columns:auto auto;gap:0 30px;justify-items:center;text-align:center;align-content:start}
+.tray-rates i{width:112px;height:112px;margin:0 auto 6px}
+.tray-rates .lbl{display:block}
+.tray-rates b{display:block;font-size:21px;font-weight:600;line-height:1.2;color:var(--gold-lit)}
+.tray-rates button{grid-column:1/-1;margin-top:12px;min-height:44px;padding:0 18px;border-radius:10px;font-weight:600;color:#fff;background:rgba(36,2,9,.5);border:1px solid rgba(255,214,190,.42)}
+.tray-rates button:hover{background:rgba(36,2,9,.75)}
+.tray-stages{grid-column:1/-1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.tray-stages button{display:flex;align-items:center;gap:14px;padding:6px 10px;border-radius:12px;text-align:left;font-weight:600;line-height:1.3;min-width:0}
+.tray-stages button:hover{background:rgba(36,2,9,.28)}
+.tray-stages i{width:108px;height:108px}
+.tray-stages b{display:block;font-size:34px;line-height:1.05;font-weight:700}
+.tray-stages small{display:block;font-size:14px;font-weight:500;color:#F8DFE0}
+@media(min-width:1560px){
+  .tray-rates i{width:138px;height:138px}
+  .tray-stages i{width:140px;height:140px}
+  .tray-stages b{font-size:42px}
+  .tray-stages button{font-size:17px}
+  .tray-due .strand{height:74px;max-width:760px}
+}
+.tray.flat i:not(.strand){display:none}
+.tray.flat .strand{height:10px;margin:14px 0 10px;border-radius:5px;background:rgba(255,255,255,.2);overflow:hidden}
+.tray.flat .strand span{display:block;height:100%;border-radius:5px;background:var(--gold-lit)}
 .late{display:flex;align-items:center;gap:12px;width:100%;padding:12px 18px;border-radius:12px;background:var(--due-soft);border:1px solid #F3CDB6;color:#8A2D08;font-weight:600}
 .late svg:last-child{margin-left:auto}
 
@@ -343,11 +359,14 @@ main{margin-left:var(--side);padding:calc(var(--top) + 28px) 28px 64px}
   .tab-new{color:var(--khata)!important;font-weight:600!important}
   .tab-new i{display:grid;place-items:center;width:52px;height:52px;margin-top:-26px;border-radius:50%;background:var(--khata);color:#fff;border:4px solid var(--page)}
   #toast{bottom:auto;top:calc(56px + var(--safe-t) + 10px)}
+  .tray{margin:-18px -14px 2px}
+  @supports(width:1cqw){.tray{margin-inline:calc(50% - 50cqw - 14px)}}
+  .tray-in{padding:28px 28px 26px;gap:22px 30px;min-height:0}
+  .tray-rates i{width:92px;height:92px}
+  .tray-stages{grid-template-columns:repeat(2,minmax(0,1fr))}
   .page-title{font-size:25px}
   .card{padding:16px}
   .card.flush .card-head{padding:14px 16px 0}
-  .balance{grid-template-columns:minmax(0,1fr);padding:22px 22px 20px}
-  .rates{justify-content:space-between;border-top:1px solid rgba(255,255,255,.2);padding-top:14px;gap:12px}
   .row{padding:12px 16px}
   .row-head{display:none}
   .row-order{grid-template-columns:56px minmax(0,1fr) auto;grid-template-areas:"t w b" "t d s"}
@@ -372,8 +391,16 @@ main{margin-left:var(--side);padding:calc(var(--top) + 28px) 28px 64px}
   .savebar .btn-main{flex:1}
 }
 @media(max-width:560px){
-  .stages{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .stages button:nth-child(3){border-left:0}
+  .tray-in{grid-template-columns:minmax(0,1fr);padding:28px 26px 24px}
+  .tray-due{text-align:center}
+  .tray-due .strand{margin:4px -8px 2px;height:62px}
+  .tray.flat .strand{margin-inline:0}
+  .tray-rates{grid-template-columns:repeat(2,minmax(0,1fr));gap:0 10px}
+  .tray-rates i{width:104px;height:104px}
+  .tray-stages{gap:6px 0;margin:0 -8px}
+  .tray-stages button{gap:8px;padding:6px 4px}
+  .tray-stages i{width:74px;height:74px}
+  .tray-stages b{font-size:28px}
   .form-grid{grid-template-columns:minmax(0,1fr)}
   .form-grid.two,.gold-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
   .item-row{grid-template-columns:minmax(0,1fr)}
@@ -385,6 +412,7 @@ main{margin-left:var(--side);padding:calc(var(--top) + 28px) 28px 64px}
   .stepper button{font-size:14px;padding:4px}
   .hbar{grid-template-columns:86px minmax(0,1fr) auto}
 }
+@media(max-width:380px){.tray-stages i{width:62px;height:62px}.tray-stages button{gap:6px;font-size:15px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 
 /* ---------- receipt ---------- */

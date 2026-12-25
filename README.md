@@ -144,7 +144,7 @@ npm install && npm start
 
 | Part | What it does |
 | --- | --- |
-| `public/` | The app: plain HTML, CSS and JavaScript, no build step. `sw.js` makes it work offline, `scene.js` draws the login page's 3D necklace |
+| `public/` | The app: plain HTML, CSS and JavaScript, no build step. `sw.js` makes it work offline, `gold3d.js` draws gold in 3D for the login page (`login3d.js`) and the dashboard (`home3d.js`) |
 | `server.js` | Serves `public/` and the API |
 | `api/` | `login`, `state` (shared records), `upload` and `photo` |
 | `lib/common.js` | Database connection, password check |
