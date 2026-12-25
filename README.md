@@ -6,12 +6,52 @@ internet, and keeps all phones in sync through your own server.
 
 ## Put it live on a VPS
 
-You need an Ubuntu or Debian VPS and a domain (a subdomain is fine).
+You need a VPS and a domain (a subdomain is fine). At your domain provider add an `A` record from
+`shop.example.com` to the VPS's IP address. Then follow **one** of the two parts below.
 
-**1. Point the domain to the VPS.** At your domain provider add an `A` record from
-`shop.example.com` to the VPS's IP address.
+### With Coolify
 
-**2. Run these on the VPS**, with your own domain in the second line:
+1. In your project choose **+ New → Public Repository**, paste
+   `https://github.com/babaibabai126/jewelcraft` and check the repository.
+2. Set **Build pack** to **Docker Compose** (file `/docker-compose.yaml`) and continue.
+3. In **Environment Variables** set `ADMIN_PASSWORD`, the app's login password. Use letters and numbers.
+4. In **Domains** give the `app` service `https://shop.example.com`. If `www.` also points to the VPS,
+   add `https://www.shop.example.com` too; it leads to the main address.
+5. Press **Deploy**. The app, its database and a daily backup start together. The username is `admin`.
+
+**Old records from Vercel:** before adding new orders, open the app's **Terminal**, choose the `app`
+container and run this with the old `DATABASE_URL` (Vercel → Project → Settings → Environment Variables):
+
+```bash
+node deploy/copy-old-data.js 'postgresql://...'
+```
+
+It only reads the old database. If Vercel had no `DATABASE_URL`, the records are only on the phone: in
+the old app use Settings → Export Backup, then in the new one Settings → Restore from a backup.
+
+**New version:** press **Redeploy**. The records stay.
+
+**Backups** are made every day in the `backups` volume and kept for 14 days. They are on the same VPS,
+so also use Download backup in the app's Settings now and then (records, without photos). To restore one, open the Terminal of the
+`backup` container (`ls /backups` lists them):
+
+```bash
+pg_restore --clean --if-exists -d sarkar_jwellery /backups/2026-12-25.dump
+```
+
+**Forgot the password?** In the same `backup` Terminal, this goes back to `ADMIN_PASSWORD`:
+
+```bash
+psql -c 'DELETE FROM app_auth'
+```
+
+Don't delete the app's volumes in Coolify: `db-data` holds all records and photos.
+
+### Without Coolify
+
+This is for an Ubuntu or Debian VPS with nothing else on port 80.
+
+**1. Run these on the VPS**, with your own domain in the second line:
 
 ```bash
 sudo git clone https://github.com/babaibabai126/jewelcraft /opt/sarkar-jwellery
@@ -27,7 +67,7 @@ The username is `admin`. If the domain is not ready yet it says so; run the same
 HTTPS uses a free Let's Encrypt certificate, which renews by itself. Running the installer accepts
 [Let's Encrypt's terms](https://letsencrypt.org/repository/).
 
-**3. Bring the old records** (only if the app was used on Vercel). Do this before adding new orders.
+**2. Bring the old records** (only if the app was used on Vercel). Do this before adding new orders.
 
 - If Vercel had a `DATABASE_URL` (Project → Settings → Environment Variables), copy it and run:
 
@@ -41,10 +81,7 @@ HTTPS uses a free Let's Encrypt certificate, which renews by itself. Running the
 
 Check the new site before you delete the Vercel project or its database.
 
-**4. Install it on the phones.** Android: open the site, then More → Install app. iPhone: open it in
-Safari, tap Share, then Add to Home Screen.
-
-### Later
+**3. Later:**
 
 | To | Run on the VPS |
 | --- | --- |
@@ -66,7 +103,7 @@ sudo systemctl stop sarkar-jwellery && sudo -u postgres pg_restore --clean --if-
 sudo -u postgres psql sarkar_jwellery -c 'DELETE FROM app_auth' && sudo systemctl restart sarkar-jwellery
 ```
 
-### Another web server
+#### Another web server
 
 If the VPS already runs Apache or a hosting panel on port 80, install without nginx:
 
@@ -83,6 +120,11 @@ ProxyPass / http://127.0.0.1:3100/
 ProxyPassReverse / http://127.0.0.1:3100/
 RequestHeader set X-Real-IP "expr=%{REMOTE_ADDR}"
 ```
+
+### Install it on the phones
+
+Android: open the site, then More → Install app. iPhone: open it in Safari, tap Share, then Add to
+Home Screen.
 
 ## Run it on your computer
 
@@ -106,7 +148,8 @@ npm install && npm start
 | `server.js` | Serves `public/` and the API |
 | `api/` | `login`, `state` (shared records), `upload` and `photo` |
 | `lib/common.js` | Database connection, password check |
-| `deploy/` | VPS installer, updater, old-data copy |
+| `Dockerfile`, `docker-compose.yaml` | For Coolify: app, database and daily backup |
+| `deploy/` | Installer and updater for a VPS without Coolify, old-data copy |
 
 - **Records** live on each phone (`localStorage`) and as one row in PostgreSQL. Phones merge with the
   server after each save and every 20 seconds: the newest change to a record wins, and deletions carry over.

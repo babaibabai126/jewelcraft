@@ -5,7 +5,7 @@ const fs = require("fs");
 const path = require("path");
 
 const PORT = parseInt(process.env.PORT || "3000", 10);
-const HOST = process.env.HOST || "127.0.0.1"; // nginx in front does HTTPS
+const HOST = process.env.HOST || "127.0.0.1"; // a web server in front does HTTPS
 const PUBLIC = path.join(__dirname, "public");
 
 if (!process.env.ADMIN_PASSWORD) {
@@ -70,6 +70,14 @@ const server = http.createServer(async (req, res) => {
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("X-Frame-Options", "SAMEORIGIN");
   res.setHeader("Referrer-Policy", "same-origin");
+
+  // One address only: records and sign-in are kept per address on each phone.
+  const host = req.headers.host || "";
+  if (/^www\./i.test(host) && (req.method === "GET" || req.method === "HEAD")) {
+    res.writeHead(301, { Location: "https://" + host.slice(4) + req.url });
+    res.end();
+    return;
+  }
 
   const urlPath = req.url.split("?")[0];
   try {

@@ -30,6 +30,7 @@ DOMAIN=${1:-}
 DOMAIN=${DOMAIN#http://}; DOMAIN=${DOMAIN#https://}; DOMAIN=${DOMAIN%%/*}; DOMAIN=${DOMAIN,,}
 [[ $DOMAIN =~ ^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$ ]] || stop "give your domain, for example: sudo bash $0 shop.example.com"
 case $APP in /root/*|/home/*) stop "the app must not be inside a home folder. Clone it to /opt/$NAME and run it from there." ;; esac
+[ "${SKIP_WEB:-}" = 1 ] || [ ! -d /data/coolify ] || stop "this VPS runs Coolify. Add the app inside Coolify instead: see \"With Coolify\" in README.md. Nothing was changed."
 if [ "${SKIP_WEB:-}" != 1 ]; then # SKIP_WEB=1: you connect the domain yourself, see README.md
   WEB=$(ss -Hltnp 'sport = :80 or sport = :443' | grep -o 'users:(("[^"]*' | cut -d'"' -f2 | sort -u | grep -v '^nginx$' || true)
   [ -z "$WEB" ] || stop "port 80/443 is already used by: $WEB. This script sets up nginx, which would clash with it. See \"Another web server\" in README.md."
