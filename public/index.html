@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SARKAR JWELLERY WORKS</title>
+<meta name="description" content="Job work, orders, payments and deliveries for SARKAR JWELLERY WORKS.">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#7D1022">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="SARKAR">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="format-detection" content="telephone=no">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<link rel="preload" href="/fonts/rozha-one.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+
+<!-- ============ LOGIN ============ -->
+<div id="loginScreen">
+  <div class="login-cover">
+    <img class="login-necklace" src="/icons/necklace.svg" alt="" width="900" height="760">
+    <h1 class="login-name"><span>SARKAR</span> <small>JWELLERY WORKS</small></h1>
+  </div>
+  <div class="login-panel">
+    <form id="loginForm" novalidate>
+      <h2>Sign in</h2>
+      <p class="login-sub">Orders, gold and deliveries in one register.</p>
+      <div class="form-field">
+        <label for="loginUser">Username</label>
+        <input type="text" id="loginUser" name="username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required>
+      </div>
+      <div class="form-field">
+        <label for="loginPass">Password</label>
+        <div class="pass-wrap">
+          <input type="password" id="loginPass" name="password" autocomplete="current-password" required>
+          <button type="button" id="passToggle" aria-pressed="false">Show</button>
+        </div>
+      </div>
+      <div class="login-error" id="loginError" role="alert"></div>
+      <button type="submit" class="btn btn-main login-btn" id="loginBtn">Sign in</button>
+      <button type="button" class="btn btn-line login-btn" data-install hidden>Install app on this device</button>
+    </form>
+  </div>
+</div>
+
+<!-- ============ APP ============ -->
+<div id="app" hidden>
+  <aside class="sidebar" id="sidebar" aria-label="Menu">
+    <div class="side-brand">
+      <img src="/icons/mark.svg" alt="" width="36" height="41">
+      <div class="wordmark">SARKAR<small>JWELLERY WORKS</small></div>
+    </div>
+    <nav>
+      <button class="nav-item" data-view="dashboard"><svg><use href="#i-home"/></svg><span>Dashboard</span></button>
+      <button class="nav-item" data-view="orders"><svg><use href="#i-orders"/></svg><span>Orders</span><b id="badgeOrders">0</b></button>
+      <button class="nav-item" data-view="deliveries"><svg><use href="#i-truck"/></svg><span>Deliveries</span><b id="badgeDeliveries">0</b></button>
+      <button class="nav-item" data-view="payments"><svg><use href="#i-wallet"/></svg><span>Payments</span></button>
+      <button class="nav-item" data-view="customers"><svg><use href="#i-people"/></svg><span>Customers</span><b id="badgeCustomers">0</b></button>
+      <button class="nav-item" data-view="reports"><svg><use href="#i-chart"/></svg><span>Reports</span></button>
+      <hr>
+      <button class="nav-item" data-view="settings"><svg><use href="#i-gear"/></svg><span>Settings</span></button>
+      <button class="nav-item" data-view="help"><svg><use href="#i-help"/></svg><span>Help</span></button>
+      <button class="nav-item" data-install hidden><svg><use href="#i-install"/></svg><span>Install app</span></button>
+      <button class="nav-item" id="logoutBtn"><svg><use href="#i-exit"/></svg><span>Sign out</span></button>
+    </nav>
+  </aside>
+  <div class="backdrop" id="backdrop"></div>
+
+  <header class="topbar">
+    <div class="top-brand">
+      <img src="/icons/mark.svg" alt="" width="26" height="30">
+      <div class="wordmark">SARKAR<small>JWELLERY WORKS</small></div>
+    </div>
+    <label class="search top-search">
+      <svg><use href="#i-search"/></svg>
+      <input type="search" id="globalSearch" placeholder="Search order, customer or phone" aria-label="Search orders">
+    </label>
+    <button class="icon-btn" id="notifBtn" aria-label="Deliveries due">
+      <svg><use href="#i-bell"/></svg><span class="badge-dot" id="notifDot" hidden></span>
+    </button>
+    <button class="btn btn-main top-new" data-view="neworder"><svg><use href="#i-plus"/></svg>New order</button>
+  </header>
+
+  <main id="mainContent"><div id="viewRoot"></div></main>
+
+  <nav class="tabbar" aria-label="Main">
+    <button data-view="dashboard"><svg><use href="#i-home"/></svg>Home</button>
+    <button data-view="orders"><svg><use href="#i-orders"/></svg>Orders</button>
+    <button data-view="neworder" class="tab-new"><i><svg><use href="#i-plus"/></svg></i>New</button>
+    <button data-view="deliveries"><svg><use href="#i-truck"/></svg>Deliveries</button>
+    <button id="moreBtn"><svg><use href="#i-menu"/></svg>More</button>
+  </nav>
+</div>
+
+<div id="printArea"></div>
+<div id="toast" role="status" aria-live="polite"></div>
+<div id="modalRoot"></div>
+
+<input type="file" id="fileInput" accept="image/*" hidden>
+<input type="file" id="cameraInput" accept="image/*" capture="environment" hidden>
+
+<!-- Icons: 24px, drawn with the current text colour -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/></symbol>
+  <symbol id="i-orders" viewBox="0 0 24 24"><path d="M6 3h12a1 1 0 0 1 1 1v17l-3.5-2-3.5 2-3.5-2L5 21V4a1 1 0 0 1 1-1zM9 8h6M9 12h6"/></symbol>
+  <symbol id="i-truck" viewBox="0 0 24 24"><path d="M2 6h12v10H2zM14 10h4l4 3.5V16h-8z"/><circle cx="6.5" cy="17.5" r="2"/><circle cx="17.5" cy="17.5" r="2"/></symbol>
+  <symbol id="i-wallet" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h13v3M3 7v11a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1V9a1 1 0 0 0-1-1H4a1 1 0 0 1-1-1zM17 14h.01"/></symbol>
+  <symbol id="i-people" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.5-4 3-6 6.5-6s6 2 6.5 6M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.5c2 .8 3.2 2.6 3.5 5.5"/></symbol>
+  <symbol id="i-chart" viewBox="0 0 24 24"><path d="M5 20v-7M12 20V4M19 20v-11"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></symbol>
+  <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .8-1 1.7M12 17h.01"/></symbol>
+  <symbol id="i-install" viewBox="0 0 24 24"><path d="M12 4v11M7.5 11L12 15.5 16.5 11M4 20h16"/></symbol>
+  <symbol id="i-exit" viewBox="0 0 24 24"><path d="M10 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h5M15 8l4 4-4 4M19 12H9"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 21h4"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20l1-4.5L16 4.5l3.5 3.5L8.5 19zM13.5 7L17 10.5"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/></symbol>
+  <symbol id="i-print" viewBox="0 0 24 24"><path d="M7 9V4h10v5M7 17H4V9h16v8h-3M7 14h10v6H7z"/></symbol>
+  <symbol id="i-camera" viewBox="0 0 24 24"><path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.5"/></symbol>
+  <symbol id="i-image" viewBox="0 0 24 24"><path d="M4 5h16v14H4zM4 16l5-5 4 4 2-2 5 4M15.5 9h.01"/></symbol>
+  <symbol id="i-sync" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.5-3.5L4 9M4 5v4h4M4 13a8 8 0 0 0 14.5 3.5L20 15M20 19v-4h-4"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5h.01"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol>
+  <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V5M7.5 9L12 4.5 16.5 9M4 20h16"/></symbol>
+</svg>
+
+<script src="/app.js"></script>
+</body>
+</html>

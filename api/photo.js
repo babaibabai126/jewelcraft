@@ -1,4 +1,4 @@
-// Vercel serverless function: photo proxy — serves stored images from the app's
+// Photo proxy — serves stored images from the app's
 // own origin over HTTPS. This is what makes photos show reliably: the app runs on
 // https://, so a direct http:// FTP-host image URL is blocked by the browser as
 // mixed content (and many FTP hosts have no valid SSL at all). Going through this
@@ -19,55 +19,15 @@
 
 const ftp = require("basic-ftp");
 const stream = require("stream");
-const { Pool } = require("pg");
+const { getPool, dbHint, dbError } = require("../lib/common");
 
 const MIME = { jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", gif: "image/gif" };
-
-let pool;
-function getPool() {
-  if (!pool) {
-    const opts = {
-      connectionString: process.env.DATABASE_URL,
-      max: 3,
-      idleTimeoutMillis: 20000,
-      connectionTimeoutMillis: 8000,
-    };
-    if (process.env.DATABASE_SSL !== "false") opts.ssl = { rejectUnauthorized: false };
-    pool = new Pool(opts);
-    pool.on("error", (err) => { console.error("pg pool error:", err.message); });
-  }
-  return pool;
-}
 
 function sanitizeName(n) {
   if (typeof n !== "string" || !n.length || n.length > 100) return null;
   // no path separators, no leading dot, no traversal — only plain file names
   if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(n)) return null;
   return n;
-}
-
-// Supabase direct host (db.<ref>.supabase.co) is IPv6-only — unreachable from
-// Vercel's IPv4-only serverless. Append the exact fix to the error message.
-// Same for the two classic pooler-auth mistakes: plain "postgres" username
-// (hand-edited host) and a literal [YOUR-PASSWORD] placeholder.
-function dbHint(msg) {
-  const url = process.env.DATABASE_URL || "";
-  const m = msg || "";
-  if (/ENOTFOUND|EAI_AGAIN|ECONNREFUSED/.test(m) && /db\.[a-z0-9-]+\.supabase\.co/i.test(url)) {
-    return " — DATABASE_URL uses the IPv6-only direct host, which Vercel cannot reach. In Supabase → Connect, copy the POOLER connection string (aws-0-<region>.pooler.supabase.com) and set it as DATABASE_URL, then Redeploy.";
-  }
-  if (/password authentication failed/i.test(m)) {
-    const um = /user "([^"]*)"/.exec(m);
-    const user = um ? um[1] : "";
-    if (/\[YOUR-PASSWORD\]/i.test(url)) {
-      return " — DATABASE_URL still contains the [YOUR-PASSWORD] placeholder. Replace it with your real Supabase database password, save, and Redeploy.";
-    }
-    if (/pooler\.supabase\.com/i.test(url) && user === "postgres") {
-      return " — the Supabase POOLER username must be postgres.<project-ref>, not plain postgres. Copy the COMPLETE Transaction pooler string from Supabase → Connect (the postgres.<ref> username is already filled in), paste it as DATABASE_URL, then Redeploy. If the password is also rejected, reset it in Supabase → Settings → Database → Reset database password.";
-    }
-    return " — the database password in DATABASE_URL was rejected. Reset it in Supabase → Settings → Database → Reset database password, put the new password into the connection string, save as DATABASE_URL and Redeploy.";
-  }
-  return "";
 }
 
 function ftpConfig() {
@@ -159,7 +119,7 @@ module.exports = async (req, res) => {
       }
       return;
     }
-    res.status(200).json({ configured: false, connected: false, message: "No photo storage — set DATABASE_URL (or FTP env vars) in Vercel." });
+    res.status(200).json({ configured: false, connected: false, message: "No photo storage — set DATABASE_URL (or FTP env vars)." });
     return;
   }
 
@@ -173,7 +133,7 @@ module.exports = async (req, res) => {
   const mimeFromExt = MIME[ext] || "application/octet-stream";
 
   if (!hasDb && !cfg) {
-    res.status(503).json({ error: "not-configured", message: "No photo storage — set DATABASE_URL (or FTP env vars) in Vercel." });
+    res.status(503).json({ error: "not-configured", message: "No photo storage — set DATABASE_URL (or FTP env vars)." });
     return;
   }
 
@@ -190,7 +150,7 @@ module.exports = async (req, res) => {
           if (buf) { serveImage(res, buf, mimeFromExt); return; }
         } catch (_) { /* fall through */ }
       }
-      res.status(500).json({ error: "db", message: ((e && e.message) || "unknown") + dbHint(e && e.message) });
+      dbError(res, e);
       return;
     }
     if (row && row.buf && row.buf.length) {

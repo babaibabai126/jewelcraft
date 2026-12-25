@@ -1,6 +1,7 @@
 # Secrets & local config — never commit
 .env
 .env.*
+!.env.example
 *.key
 *.pem
 
@@ -15,3 +16,6 @@ node_modules/
 /tmp/
 *.log
 .DS_Store
+
+# private Node used on the server (deploy/install.sh)
+.node/

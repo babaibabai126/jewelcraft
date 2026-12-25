@@ -1,4 +1,4 @@
-// Vercel serverless function: receives a compressed image (JSON {filename, dataUrl})
+// Receives a compressed image (JSON {filename, dataUrl})
 // and stores it, then returns the URL the app displays.
 //
 // Storage priority:
@@ -16,65 +16,10 @@
 
 const ftp = require("basic-ftp");
 const stream = require("stream");
-const { Pool } = require("pg");
+const { getPool, readJson, requireLogin, dbError } = require("../lib/common");
 
 const PHOTOS_TABLE_SQL =
   "CREATE TABLE IF NOT EXISTS photos (name TEXT PRIMARY KEY, mime TEXT, data TEXT, bytes INT, updated_at TIMESTAMPTZ DEFAULT now())";
-
-let pool;
-function getPool() {
-  if (!pool) {
-    const opts = {
-      connectionString: process.env.DATABASE_URL,
-      max: 3,
-      idleTimeoutMillis: 20000,
-      connectionTimeoutMillis: 8000,
-    };
-    if (process.env.DATABASE_SSL !== "false") opts.ssl = { rejectUnauthorized: false };
-    pool = new Pool(opts);
-    pool.on("error", (err) => { console.error("pg pool error:", err.message); });
-  }
-  return pool;
-}
-
-function authorized(req) {
-  const pw = req.headers["x-admin-password"] || "";
-  const expected = process.env.ADMIN_PASSWORD || "admin123";
-  return pw === expected;
-}
-
-// Supabase direct host (db.<ref>.supabase.co) is IPv6-only — unreachable from
-// Vercel's IPv4-only serverless. Append the exact fix to the error message.
-// Same for the two classic pooler-auth mistakes: plain "postgres" username
-// (hand-edited host) and a literal [YOUR-PASSWORD] placeholder.
-function dbHint(msg) {
-  const url = process.env.DATABASE_URL || "";
-  const m = msg || "";
-  if (/ENOTFOUND|EAI_AGAIN|ECONNREFUSED/.test(m) && /db\.[a-z0-9-]+\.supabase\.co/i.test(url)) {
-    return " — DATABASE_URL uses the IPv6-only direct host, which Vercel cannot reach. In Supabase → Connect, copy the POOLER connection string (aws-0-<region>.pooler.supabase.com) and set it as DATABASE_URL, then Redeploy.";
-  }
-  if (/password authentication failed/i.test(m)) {
-    const um = /user "([^"]*)"/.exec(m);
-    const user = um ? um[1] : "";
-    if (/\[YOUR-PASSWORD\]/i.test(url)) {
-      return " — DATABASE_URL still contains the [YOUR-PASSWORD] placeholder. Replace it with your real Supabase database password, save, and Redeploy.";
-    }
-    if (/pooler\.supabase\.com/i.test(url) && user === "postgres") {
-      return " — the Supabase POOLER username must be postgres.<project-ref>, not plain postgres. Copy the COMPLETE Transaction pooler string from Supabase → Connect (the postgres.<ref> username is already filled in), paste it as DATABASE_URL, then Redeploy. If the password is also rejected, reset it in Supabase → Settings → Database → Reset database password.";
-    }
-    return " — the database password in DATABASE_URL was rejected. Reset it in Supabase → Settings → Database → Reset database password, put the new password into the connection string, save as DATABASE_URL and Redeploy.";
-  }
-  return "";
-}
-
-async function readBody(req) {
-  let body = "";
-  for await (const chunk of req) {
-    body += chunk;
-    if (body.length > 5 * 1024 * 1024) throw new Error("Payload too large");
-  }
-  return body;
-}
 
 async function storeInDb(buf, mime, name) {
   const p = getPool();
@@ -106,23 +51,20 @@ async function storeOnFtp(buf, name) {
 }
 
 module.exports = async (req, res) => {
-  res.setHeader("Access-Control-Allow-Origin", "*");
-  res.setHeader("Access-Control-Allow-Headers", "Content-Type, X-Admin-Password");
-  res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
-  if (req.method === "OPTIONS") { res.status(204).end(); return; }
-
   if (req.method !== "POST") {
     res.status(405).json({ error: "Method not allowed — use POST" });
     return;
   }
-  if (!authorized(req)) {
-    res.status(401).json({ error: "unauthorized" });
+  try {
+    if (!(await requireLogin(req, res))) return;
+  } catch (e) {
+    dbError(res, e);
     return;
   }
 
   let payload;
   try {
-    payload = JSON.parse(await readBody(req));
+    payload = await readJson(req);
   } catch (e) {
     res.status(400).json({ error: "Invalid JSON body" });
     return;
@@ -161,8 +103,7 @@ module.exports = async (req, res) => {
       await storeInDb(buf, mime, name);
       res.status(200).json({ url, storage: "db", name, bytes: buf.length });
     } catch (e) {
-      const msg = (e && e.message) || "unknown";
-      res.status(500).json({ error: "Photo database store failed: " + msg + dbHint(msg) });
+      dbError(res, e);
     }
     return;
   }
@@ -178,7 +119,7 @@ module.exports = async (req, res) => {
   if (folder === null) {
     res.status(503).json({
       error: "not-configured",
-      message: "No photo storage configured — set DATABASE_URL (recommended) or FTP_HOST/FTP_USER/FTP_PASS in Vercel env vars.",
+      message: "No photo storage configured — set DATABASE_URL (recommended) or FTP_HOST/FTP_USER/FTP_PASS.",
     });
     return;
   }

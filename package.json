@@ -1,8 +1,15 @@
 {
-  "name": "jewelcraft",
-  "version": "1.0.0",
+  "name": "sarkar-jwellery-works",
+  "version": "2.0.0",
   "private": true,
-  "description": "JewelCraft - Jewellery Job Work & Order Record Management System (static site + FTP upload function)",
+  "description": "SARKAR JWELLERY WORKS - job work, orders, payments and deliveries for a jewellery workshop",
+  "main": "server.js",
+  "scripts": {
+    "start": "node --env-file-if-exists=.env server.js"
+  },
+  "engines": {
+    "node": ">=22.9"
+  },
   "dependencies": {
     "basic-ftp": "^5.0.5",
     "pg": "^8.23.1"
