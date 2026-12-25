@@ -30,14 +30,18 @@ DOMAIN=${1:-}
 DOMAIN=${DOMAIN#http://}; DOMAIN=${DOMAIN#https://}; DOMAIN=${DOMAIN%%/*}; DOMAIN=${DOMAIN,,}
 [[ $DOMAIN =~ ^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$ ]] || stop "give your domain, for example: sudo bash $0 shop.example.com"
 case $APP in /root/*|/home/*) stop "the app must not be inside a home folder. Clone it to /opt/$NAME and run it from there." ;; esac
-WEB=$(ss -Hltnp 'sport = :80 or sport = :443' | grep -o 'users:(("[^"]*' | cut -d'"' -f2 | sort -u | grep -v '^nginx$' || true)
-[ -z "$WEB" ] || stop "port 80/443 is already used by: $WEB. This script sets up nginx, which would clash with it. See \"Another web server\" in README.md."
+if [ "${SKIP_WEB:-}" != 1 ]; then # SKIP_WEB=1: you connect the domain yourself, see README.md
+  WEB=$(ss -Hltnp 'sport = :80 or sport = :443' | grep -o 'users:(("[^"]*' | cut -d'"' -f2 | sort -u | grep -v '^nginx$' || true)
+  [ -z "$WEB" ] || stop "port 80/443 is already used by: $WEB. This script sets up nginx, which would clash with it. See \"Another web server\" in README.md."
+fi
 
 # ---------- packages ----------
-say "Installing nginx, PostgreSQL and certbot"
+PACKAGES="postgresql curl ca-certificates xz-utils cron"
+[ "${SKIP_WEB:-}" = 1 ] || PACKAGES="$PACKAGES nginx certbot python3-certbot-nginx"
+say "Installing the needed system packages"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
-apt-get install -y -qq nginx postgresql certbot python3-certbot-nginx curl ca-certificates xz-utils cron >/dev/null
+apt-get install -y -qq $PACKAGES >/dev/null
 
 # The app gets its own Node, so other Node apps on this VPS keep their version.
 if [ "$("$APP/.node/bin/node" -v 2>/dev/null)" != "v$NODE_VERSION" ]; then
@@ -130,6 +134,12 @@ install -d -o postgres -g postgres -m 700 "$BACKUPS"
 cat > /etc/cron.d/$NAME <<EOF
 30 2 * * * postgres pg_dump -Fc $DB -f $BACKUPS/\$(date +\%F).dump && find $BACKUPS -name '*.dump' -mtime +14 -delete
 EOF
+
+if [ "${SKIP_WEB:-}" = 1 ]; then
+  say "The app is running on http://127.0.0.1:$PORT"
+  echo "Now point https://$DOMAIN to it in your web server. See \"Another web server\" in README.md."
+  exit 0
+fi
 
 # ---------- website address ----------
 say "Setting up https://$DOMAIN"
