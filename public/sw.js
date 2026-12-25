@@ -2,11 +2,11 @@
 // Pages and code: newest from the server, saved copy when the network is slow or gone.
 // Fonts and icons: saved copy first. Jewellery photos: saved the first time they are seen.
 // /api data is never cached here — app.js keeps the records on the phone itself.
-const SHELL = "shell-v1"; // raise the number when a font or icon file changes
+const SHELL = "shell-v2"; // raise the number when a font or icon file changes
 const PHOTOS = "photos";
 const MAX_PHOTOS = 400;
 const SHELL_FILES = [
-  "/", "/app.css", "/app.js", "/manifest.webmanifest",
+  "/", "/app.css", "/app.js", "/scene.js", "/manifest.webmanifest",
   "/icons/icon.svg", "/icons/mark.svg", "/icons/necklace.svg", "/icons/icon-192.png",
   "/fonts/rozha-one.woff2",
   ...[400, 500, 600, 700].flatMap((w) => [`/fonts/hind-siliguri-latin-${w}.woff2`, `/fonts/hind-siliguri-bengali-${w}.woff2`]),

@@ -22,29 +22,25 @@
 
 <!-- ============ LOGIN ============ -->
 <div id="loginScreen">
-  <div class="login-cover">
-    <img class="login-necklace" src="/icons/necklace.svg" alt="" width="900" height="760">
+  <canvas id="loginScene" aria-hidden="true"></canvas><!-- 3D necklace, scene.js -->
+  <img class="login-flat" src="/icons/necklace.svg" alt="" width="900" height="760" loading="lazy"><!-- shown when 3D can't run -->
+  <div class="login-box" id="loginBox">
     <h1 class="login-name"><span>SARKAR</span> <small>JWELLERY WORKS</small></h1>
-  </div>
-  <div class="login-panel">
-    <form id="loginForm" novalidate>
-      <h2>Sign in</h2>
-      <p class="login-sub">Orders, gold and deliveries in one register.</p>
+    <form id="loginForm" novalidate aria-label="Sign in">
       <div class="form-field">
         <label for="loginUser">Username</label>
         <input type="text" id="loginUser" name="username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required>
       </div>
       <div class="form-field">
-        <label for="loginPass">Password</label>
+        <div class="pass-row"><label for="loginPass">Password</label><div class="login-error" id="loginError" role="alert"></div></div>
         <div class="pass-wrap">
           <input type="password" id="loginPass" name="password" autocomplete="current-password" required>
           <button type="button" id="passToggle" aria-pressed="false">Show</button>
         </div>
       </div>
-      <div class="login-error" id="loginError" role="alert"></div>
-      <button type="submit" class="btn btn-main login-btn" id="loginBtn">Sign in</button>
-      <button type="button" class="btn btn-line login-btn" data-install hidden>Install app on this device</button>
+      <button type="submit" class="btn login-btn" id="loginBtn">Sign in</button>
     </form>
+    <button type="button" class="login-install" data-install hidden><svg aria-hidden="true"><use href="#i-install"/></svg>Install app</button>
   </div>
 </div>
 

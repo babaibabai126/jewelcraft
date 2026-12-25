@@ -8,7 +8,7 @@ const PORT = parseInt(process.env.PORT || "3000", 10);
 const HOST = process.env.HOST || "127.0.0.1"; // a web server in front does HTTPS
 const PUBLIC = path.join(__dirname, "public");
 
-if (!process.env.ADMIN_PASSWORD) {
+if (!(process.env.ADMIN_PASSWORD || "").trim()) {
   console.error("ADMIN_PASSWORD is not set. Set it (see .env.example) and start again.");
   process.exit(1);
 }

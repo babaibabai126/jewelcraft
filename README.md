@@ -144,7 +144,7 @@ npm install && npm start
 
 | Part | What it does |
 | --- | --- |
-| `public/` | The app: plain HTML, CSS and JavaScript, no build step. `sw.js` makes it work offline |
+| `public/` | The app: plain HTML, CSS and JavaScript, no build step. `sw.js` makes it work offline, `scene.js` draws the login page's 3D necklace |
 | `server.js` | Serves `public/` and the API |
 | `api/` | `login`, `state` (shared records), `upload` and `photo` |
 | `lib/common.js` | Database connection, password check |

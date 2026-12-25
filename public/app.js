@@ -455,13 +455,26 @@ function wireLogin(){
     btn.disabled=true;btn.textContent='Signing in…';$('loginError').textContent='';
     const problem=await Auth.login($('loginUser').value,$('loginPass').value);
     btn.disabled=false;btn.textContent='Sign in';
-    if(problem){$('loginError').textContent=problem;return;}
+    if(problem){$('loginError').textContent=problem;if(loginScene)loginScene.nudge();return;}
     $('loginPass').value='';
     showApp();
   });
 }
+/* the 3D necklace behind the login form; a drawing stands in where 3D can't run */
+let loginScene=null;
+async function startLoginScene(){
+  const canvas=$('loginScene');
+  try{
+    const {startScene}=await import('/scene.js');
+    await Promise.race([document.fonts.ready,new Promise(r=>setTimeout(r,1500))]); // the name's size decides where the gold hangs
+    if($('loginScreen').hidden)return;
+    loginScene=startScene(canvas,$('loginBox'));
+  }catch(e){console.warn('3D necklace:',e);}
+  if(loginScene)canvas.classList.add('on');else $('loginScreen').classList.add('flat');
+}
 function showApp(){
   $('loginScreen').hidden=true;
+  if(loginScene){loginScene.stop();loginScene=null;}
   $('app').hidden=false;
   wireShell();
   gotoInitial();
@@ -492,7 +505,7 @@ document.addEventListener('DOMContentLoaded',()=>{
   wireLogin();
   wireInstall();
   wirePhotoInputs();
-  if(Auth.isAuth())showApp();
+  if(Auth.isAuth())showApp();else startLoginScene();
 });
 
 /* ============ CHART (one series, columns) ============ */

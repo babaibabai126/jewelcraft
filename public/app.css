@@ -35,8 +35,8 @@ svg{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:
 :focus-visible{outline:3px solid var(--gold-lit);outline-offset:2px}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 
-/* ---------- cloth + stitching, shared by login cover, sidebar and dashboard band ---------- */
-.login-cover,.sidebar,.topbar .top-brand,.balance{
+/* ---------- cloth + stitching, shared by the sidebar and dashboard band ---------- */
+.sidebar,.topbar .top-brand,.balance{
   background-color:var(--khata);
   background-image:repeating-linear-gradient(0deg,rgba(255,255,255,.028) 0 1px,transparent 1px 3px),repeating-linear-gradient(90deg,rgba(0,0,0,.05) 0 1px,transparent 1px 3px);
   color:#fff;
@@ -45,26 +45,66 @@ svg{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:
 .wordmark small{display:block;font:600 10.5px/1 var(--body);letter-spacing:.115em;margin-top:5px;color:var(--gold-lit)}
 
 /* ---------- login ---------- */
-#loginScreen{position:fixed;inset:0;z-index:50;display:grid;grid-template-columns:minmax(0,1.35fr) minmax(380px,1fr);background:var(--card);overflow:auto}
-.login-cover{position:relative;overflow:hidden;display:flex;flex-direction:column}
-.login-cover::after{content:"";position:absolute;top:0;bottom:0;right:18px;border-right:3px dashed var(--thread);opacity:.75}
-/* fills the space above the name; on short screens the top is cropped, never the pendant */
-.login-necklace{flex:1 1 0;min-height:0;width:100%;object-fit:cover;object-position:50% 100%;animation:settle 1.1s cubic-bezier(.2,.9,.3,1.15) both;transform-origin:50% 0}
-@keyframes settle{from{transform:translateY(-34px) scaleY(.94);opacity:0}}
-.login-name{font:400 clamp(56px,8.2vw,124px)/.86 var(--sign);text-align:center;padding:0 24px clamp(28px,6vh,64px);letter-spacing:.01em}
+/* One sheet of red velvet with the 3D necklace (scene.js) hanging on it. scene.js reads where
+   .login-box is and fits the necklace around it: move the box here, the gold follows. */
+#loginScreen{position:fixed;inset:0;z-index:50;overflow:auto;color:#fff;background:radial-gradient(90% 90% at 42% 34%,#8E1427,#4A0713 62%,#260309) var(--khata);display:flex;flex-direction:column;align-items:center}
+#loginScene{position:fixed;inset:0;width:100%;height:100%;opacity:0;transition:opacity .9s ease}
+#loginScene.on{opacity:1}
+.login-box{position:relative;width:min(340px,100% - 48px);margin-top:clamp(20px,7.5vh,96px)}
+.login-name{font:400 clamp(50px,9.6vh,92px)/.86 var(--sign);text-align:center;letter-spacing:.01em;margin:0 -60px clamp(12px,3vh,30px);text-shadow:0 2px 1px rgba(40,0,8,.55),0 10px 22px rgba(30,0,6,.55)}
 .login-name span{display:block}
-.login-name small{display:block;font:600 clamp(15px,1.9vw,28px)/1.1 var(--body);letter-spacing:.2em;margin:18px -.2em 0 0;color:var(--gold-lit)}
-.login-panel{display:flex;align-items:center;justify-content:center;padding:32px clamp(24px,5vw,72px)}
-.login-panel form{width:100%;max-width:380px}
-.login-panel h2{font-size:32px;line-height:1.1;font-weight:700}
-.login-sub{color:var(--muted);margin:8px 0 28px}
-.login-panel .form-field{margin-bottom:18px}
-.login-panel input{height:52px;font-size:17px}
+.login-name small{display:block;font:600 clamp(13px,2.1vh,20px)/1.1 var(--body);letter-spacing:.2em;margin:clamp(6px,1.4vh,14px) -.2em 0 0;color:#FFD983}
+.login-box .form-field{margin-bottom:10px}
+.login-box label{color:#FBE3E0;text-shadow:0 1px 2px rgba(40,0,8,.6)}
+.login-box .form-field input{min-height:0;height:46px;font-size:17px;color:#fff;caret-color:var(--gold-lit);background:rgba(36,2,9,.62);border:1px solid rgba(255,214,190,.42);box-shadow:inset 0 2px 6px rgba(20,0,5,.5)}
+.login-box .form-field input:focus{outline:0;border-color:var(--gold-lit);box-shadow:inset 0 2px 6px rgba(20,0,5,.5),0 0 0 2px var(--gold-lit)}
+.login-box .form-field input:-webkit-autofill{-webkit-text-fill-color:#fff;caret-color:var(--gold-lit);box-shadow:inset 0 0 0 60px #3B0912;transition:background-color 9999s}
 .pass-wrap{position:relative}
-.pass-wrap input{padding-right:76px}
-.pass-wrap button{position:absolute;right:4px;top:4px;height:44px;padding:0 14px;font-weight:600;color:var(--khata);border-radius:8px}
-.login-error{min-height:24px;color:var(--due);font-weight:500;margin:-6px 0 8px}
-.login-btn{width:100%;height:52px;font-size:17px;margin-bottom:12px}
+.login-box .pass-wrap input{padding-right:76px}
+.pass-wrap button{position:absolute;right:3px;top:3px;height:40px;padding:0 14px;font-weight:600;color:#FFD983;border-radius:8px}
+.login-error:empty{display:none}
+.pass-row{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:6px}
+.form-field .pass-row label{margin:0;flex:none}
+.login-error{background:#FFF1E8;color:#8F2A05;font-weight:600;font-size:14px;line-height:1.35;padding:1px 9px;border-radius:6px}
+.login-btn{justify-content:center;width:100%;height:48px;font-size:17px;font-weight:700;margin-top:4px;color:#3A0710;background:linear-gradient(#F7D27A,#E2A73A);box-shadow:inset 0 1px 0 #FFEFC2,0 2px 0 #9C6A16,0 10px 20px rgba(25,0,5,.45)}
+.login-btn:hover{background:linear-gradient(#FBDD92,#E9B14A)}
+.login-btn:active{transform:translateY(2px);box-shadow:inset 0 1px 0 #FFEFC2,0 5px 12px rgba(25,0,5,.45)}
+.login-btn:disabled{opacity:1;filter:saturate(.6)}
+.login-install{position:fixed;bottom:34px;right:38px;display:flex;align-items:center;gap:8px;height:44px;padding:0 16px;border-radius:10px;font-weight:600;color:#FFE9C4;background:rgba(36,2,9,.62);border:1px solid rgba(255,214,190,.42)}
+.login-install:hover{background:rgba(36,2,9,.85)}
+.login-flat{display:none}
+@media(min-width:1200px) and (min-height:760px){
+  .login-box{width:400px;margin-top:9.5vh}
+  .login-box .form-field{margin-bottom:16px}
+  .login-box .form-field input{height:54px;font-size:18px}.pass-wrap button{height:48px}.login-btn{height:56px;font-size:19px}
+}
+/* phones and upright tablets: necklace above, name and form below */
+@media(max-width:719px),(orientation:portrait){
+  .login-box{margin-top:auto;margin-bottom:calc(36px + var(--safe-b));flex:none}
+  #loginScreen::before{content:"";flex:none;height:220px} /* the least room the necklace gets */
+  .login-name{font-size:clamp(54px,16.5vw,104px);margin-bottom:18px}
+  .login-name small{font-size:clamp(14px,4.2vw,26px);margin-top:9px}
+  .login-box .form-field input{height:50px}.pass-wrap button{height:44px}.login-btn{height:52px}
+  .login-install{position:static;width:100%;justify-content:center;margin-top:12px}
+}
+@media(min-width:720px) and (orientation:portrait){.login-box{width:420px;margin-bottom:7vh}}
+/* low, wide screens (a phone on its side): form beside the necklace */
+@media(max-height:479px) and (min-width:560px){
+  #loginScreen{align-items:flex-end}
+  #loginScreen::before{content:none}
+  .login-box{width:300px;margin:auto 44px auto 0;padding:16px 0}
+  .login-name{font-size:44px;margin:0 0 10px}.login-name small{font-size:12px;margin-top:6px}
+  .login-box .form-field input{height:44px}.pass-wrap button{height:38px}.login-btn{height:46px}
+  .login-install{position:static;width:100%;justify-content:center;margin-top:10px}
+}
+/* no 3D on this device: the drawn necklace takes its place */
+.flat #loginScene{display:none}
+.flat .login-flat{display:block;position:absolute;top:0;left:0;width:100%;height:max(220px,100% - 470px);object-fit:cover;object-position:50% 100%}
+@media(min-width:720px) and (orientation:landscape),(max-height:479px) and (min-width:560px){
+  .flat{align-items:flex-end!important}
+  .flat .login-box{margin:auto 9vw auto 0}
+  .flat .login-flat{width:calc(91vw - 400px);height:94%}
+}
 
 /* ---------- shell ---------- */
 .sidebar{position:fixed;inset:0 auto 0 0;width:var(--side);z-index:30;padding:calc(20px + var(--safe-t)) 14px calc(16px + var(--safe-b));overflow-y:auto}
@@ -345,18 +385,6 @@ main{margin-left:var(--side);padding:calc(var(--top) + 28px) 28px 64px}
   .stepper button{font-size:14px;padding:4px}
   .hbar{grid-template-columns:86px minmax(0,1fr) auto}
 }
-/* login on phones and upright tablets: ledger cover above, form below */
-@media(max-width:640px),(max-width:900px) and (orientation:portrait){
-  #loginScreen{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(280px,1fr) auto}
-  .login-cover{min-height:280px}
-  .login-cover::after{top:auto;left:0;right:0;bottom:10px;border-right:0;border-bottom:3px dashed var(--thread)}
-  .login-name{font-size:clamp(50px,15.5vw,96px);padding-bottom:32px}
-  .login-name small{font-size:clamp(14px,4.1vw,24px);margin-top:10px}
-  .login-panel{padding:24px 24px calc(20px + var(--safe-b))}
-  .login-panel h2{font-size:27px}.login-sub{margin:2px 0 16px}
-  .login-panel .form-field{margin-bottom:14px}
-}
-@media(max-height:560px) and (orientation:landscape){.login-panel{padding-block:16px;align-items:flex-start}.login-panel h2{font-size:24px}.login-sub{margin:0 0 12px}.login-panel .form-field{margin-bottom:10px}.login-name{padding-bottom:20px}.login-name small{margin-top:8px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 
 /* ---------- receipt ---------- */
