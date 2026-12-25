@@ -163,6 +163,18 @@ server {
     }
 }
 EOF
+  # If www. leads to the same place, send it to the main address.
+  IP4=$(getent ahostsv4 "$DOMAIN" | awk 'NR==1{print $1}' || true)
+  if [ -n "$IP4" ] && [ "$IP4" = "$(getent ahostsv4 "www.$DOMAIN" | awk 'NR==1{print $1}' || true)" ]; then
+    cat >> "$SITE" <<EOF
+server {
+    listen 80;
+    listen [::]:80;
+    server_name www.$DOMAIN;
+    return 301 https://$DOMAIN\$request_uri;
+}
+EOF
+  fi
 fi
 if [ ! -f /proc/net/if_inet6 ]; then
   # Without IPv6, nginx can't start with its own welcome page switched on.
@@ -176,7 +188,9 @@ systemctl reload-or-restart nginx
 if command -v ufw >/dev/null && ufw status | grep -q '^Status: active'; then ufw allow 'Nginx Full' >/dev/null; fi
 
 # HTTPS needs the domain to point here already
-if ! certbot --nginx -d "$DOMAIN" --non-interactive --agree-tos --register-unsafely-without-email --redirect --keep-until-expiring; then
+NAMES=(-d "$DOMAIN")
+if grep -q "server_name www.$DOMAIN;" "$SITE"; then NAMES+=(-d "www.$DOMAIN"); fi
+if ! certbot --nginx "${NAMES[@]}" --expand --non-interactive --agree-tos --register-unsafely-without-email --redirect --keep-until-expiring; then
   IP=$(curl -4fs --max-time 5 https://api.ipify.org || hostname -I | cut -d' ' -f1)
   stop "the app is running, but HTTPS is not ready. Without it phones can't install the app.
   1. At your domain provider, add an A record:  $DOMAIN  ->  $IP
