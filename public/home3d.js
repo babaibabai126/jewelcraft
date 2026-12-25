@@ -94,10 +94,12 @@ function stamp() { // what is struck into the coins: 22K on the left half, 24K o
 }
 
 // Keeps one canvas and moves it into each freshly drawn dashboard, so nothing flickers.
-export function createTray() {
+// still: one picture without movement.
+export function createTray(still = false) {
   const canvas = document.createElement("canvas");
   canvas.className = "tray-3d"; canvas.setAttribute("aria-hidden", "true");
-  let tray = null, scene = null, order = [], spin = {}, seen = null;
+  let tray = null, scene = null, starting = null, order = [], spin = {}, seen = null, next = 0, turn = 0;
+  const touch = matchMedia("(hover: none)").matches;
 
   const compose = (W, H) => {
     const c = canvas.getBoundingClientRect(), k = kit(-9e4, -9e5); // nothing here hangs loose, so no sway
@@ -114,11 +116,15 @@ export function createTray() {
     return Object.assign(k, { low: -9e5, calm: 0.3 });
   };
   const REST = { coin22: 0.16, coin24: -0.16, bar: 0.5, making: 0.55, ring: 0.5, box: 0.62 }; // how each piece is set down
-  const turns = (now, swing, t, dt) => [0, ...order.map((name, i) => {
-    const s = spin[name] || (spin[name] = { now: 0, to: 0 });
-    s.now += (s.to - s.now) * (1 - Math.exp(-dt * 3.4));
-    return (REST[name] || 0) + now.x * 0.42 + sin(t * 0.55 + i * 1.3) * 0.1 + s.now;
-  })];
+  const turns = (now, swing, t, dt, gentle) => {
+    // on a phone nothing hovers, so every few seconds another piece shows itself from all sides
+    if (touch && !gentle && order.length && t > next) { if (next) spin[order[turn++ % order.length]].to += TAU; next = t + 3.6; }
+    return [0, ...order.map((name, i) => {
+      const s = spin[name] || (spin[name] = { now: 0, to: 0 });
+      s.now += (s.to - s.now) * (1 - Math.exp(-dt * (touch ? 2.4 : 3.4)));
+      return (REST[name] || 0) + now.x * 0.42 + sin(t * 0.55 + i * 1.3) * 0.1 + s.now;
+    })];
+  };
   const hover = (e) => { // the piece under the pointer turns once around
     const el = e.target.closest("[data-turn]");
     if (!el || (e.relatedTarget && el.contains(e.relatedTarget))) return;
@@ -128,15 +134,18 @@ export function createTray() {
 
   return {
     canvas,
-    // fill: share of all money that has been received, 0 to 1
-    mount(el, fill) {
+    // fill: share of all money that has been received, 0 to 1.
+    // Resolves to true, to false without WebGL2, or to undefined when the page has moved on meanwhile.
+    async mount(el, fill) {
       tray = el; tray.prepend(canvas); tray.addEventListener("pointerover", hover);
       const places = [...tray.querySelectorAll("[data-piece]")];
       if (!scene) {
-        scene = startScene(canvas, { watch: places, compose, turns, stamp: stamp(), rest: 25, lost: () => { scene = null; if (seen) seen.disconnect(); this.lost(); } });
+        starting = starting || startScene(canvas, { compose, turns, still, stamp: stamp(), rest: 25, lost: () => { if (seen) seen.disconnect(); this.lost(); } });
+        scene = await starting;
         if (!scene) return false;
-        scene.fill(fill);
-      } else { scene.fill(fill); scene.show(places); }
+        if (tray !== el) return undefined;
+      }
+      scene.fill(fill); scene.show(places);
       // no drawing while the tray is scrolled out of sight
       if (seen) seen.disconnect();
       let first = true;
@@ -145,6 +154,8 @@ export function createTray() {
       return true;
     },
     unmount() { if (seen) seen.disconnect(); if (scene) scene.hide(); tray = null; },
+    stop() { this.unmount(); if (scene) scene.stop(); canvas.remove(); },
+    info: () => (scene ? scene.info() : null),
     lost() {},
   };
 }

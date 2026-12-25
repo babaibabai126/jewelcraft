@@ -86,9 +86,9 @@ function layout(W, H, box, mode) {
   return Object.assign(k, { low, calm: wrap ? 0.34 : 0.5 }); // flatter cloth behind the form
 }
 
-export function startLogin(canvas, form) {
-  return startScene(canvas, {
-    watch: [form],
+// options: see startScene. Resolves to the running scene, or null without WebGL2.
+export async function startLogin(canvas, form, options) {
+  const scene = await startScene(canvas, Object.assign({
     compose(W, H) {
       const r = form.getBoundingClientRect(), c = canvas.getBoundingClientRect();
       const b = { left: r.left - c.left, top: r.top - c.top + form.offsetParent.scrollTop, width: r.width };
@@ -97,5 +97,7 @@ export function startLogin(canvas, form) {
       return layout(W, H, b, mid > W * 0.58 ? "side" : W >= 720 && H - b.bottom > 120 ? "wrap" : "above");
     },
     turns: (now, swing, t) => [0, now.x * 0.3 + swing.x * 0.006 + Math.sin(t * 0.6) * 0.05],
-  });
+  }, options));
+  if (scene) scene.show([form]);
+  return scene;
 }

@@ -461,17 +461,33 @@ function wireLogin(){
     showApp();
   });
 }
-/* the 3D necklace behind the login form; a drawing stands in where 3D can't run */
+/* 3D gold on the login page and dashboard. Movement can be switched off per device in Settings. */
+const Motion={
+  KEY:'sjw_3d',lost:0,why:'',
+  get on(){return localStorage.getItem(this.KEY)!=='off';},
+  set on(v){v?localStorage.removeItem(this.KEY):localStorage.setItem(this.KEY,'off');},
+  // Phones may take the graphics card away while the app is in the background: start again, but not for ever.
+  again(start){if(++this.lost<=5)setTimeout(start,400);},
+  failed(where,e){this.why=e?String(e.message||e).slice(0,160):'This browser has no WebGL2';console.warn('3D '+where+':',this.why);}
+};
+/* the necklace behind the login form; a drawing stands in where 3D can't run */
 let loginScene=null;
 async function startLoginScene(){
-  const canvas=$('loginScene');
+  let canvas=$('loginScene');
+  if(canvas.classList.contains('used')){const c=canvas.cloneNode();c.className='';canvas.replaceWith(c);canvas=c;}
+  canvas.classList.add('used');
+  let scene=null;
   try{
     const {startLogin}=await import('/login3d.js');
     await Promise.race([document.fonts.ready,new Promise(r=>setTimeout(r,1500))]); // the name's size decides where the gold hangs
     if($('loginScreen').hidden)return;
-    loginScene=startLogin(canvas,$('loginBox'));
-  }catch(e){console.warn('3D necklace:',e);}
-  if(loginScene)canvas.classList.add('on');else $('loginScreen').classList.add('flat');
+    scene=await startLogin(canvas,$('loginBox'),{still:!Motion.on,lost:()=>{loginScene=null;Motion.again(()=>{if(!$('loginScreen').hidden)startLoginScene();});}});
+    if(!scene)Motion.failed('necklace');
+  }catch(e){Motion.failed('necklace',e);}
+  if(scene&&$('loginScreen').hidden){scene.stop();return;}
+  loginScene=scene;
+  if(scene)canvas.classList.add('on');
+  $('loginScreen').classList.toggle('flat',!scene);
 }
 function showApp(){
   $('loginScreen').hidden=true;
@@ -622,24 +638,37 @@ function wireDashboard(){
 /* the gold pieces on the dashboard, home3d.js; plain text and a bar where 3D can't run */
 let tray3d=null; // undefined after a failure
 async function mountTray(){
-  const put=()=>{
-    const el=$('tray');
-    if(!el||!tray3d)return;
-    const on=tray3d.mount(el,+el.dataset.fill);
-    el.classList.toggle('on',on);el.classList.toggle('flat',!on);
-    if(!on)tray3d=undefined;
-  };
-  if(tray3d===undefined){$('tray').classList.add('flat');return;}
-  if(tray3d){put();return;}
+  const el=$('tray');
+  if(!el)return;
+  if(tray3d===undefined){el.classList.add('flat');return;}
   try{
-    const {createTray}=await import('/home3d.js');
-    await Promise.race([document.fonts.load('20px "Rozha One"'),new Promise(r=>setTimeout(r,1500))]); // struck into the coins
     if(!tray3d){
-      tray3d=createTray();
-      tray3d.lost=()=>{tray3d=null;const el=$('tray');if(el){el.classList.remove('on');el.classList.add('flat');}};
+      const {createTray}=await import('/home3d.js');
+      await Promise.race([document.fonts.load('20px "Rozha One"'),new Promise(r=>setTimeout(r,1500))]); // struck into the coins
+      if(!tray3d){
+        const made=createTray(!Motion.on);
+        made.lost=()=>{made.stop();if(tray3d===made)tray3d=null;const now=$('tray');if(now)now.classList.replace('on','flat');Motion.again(mountTray);};
+        tray3d=made;
+      }
     }
-    put();
-  }catch(e){console.warn('3D tray:',e);tray3d=undefined;const el=$('tray');if(el)el.classList.add('flat');}
+    if(!el.isConnected)return; // the page has moved on
+    const on=await tray3d.mount(el,+el.dataset.fill);
+    if(on===undefined)return;
+    el.classList.toggle('on',on);el.classList.toggle('flat',!on);
+    if(!on){tray3d=undefined;Motion.failed('dashboard');}
+  }catch(e){Motion.failed('dashboard',e);tray3d=undefined;el.classList.add('flat');}
+}
+function setMotion(v){
+  Motion.on=v==='on';Motion.why='';
+  if(tray3d)tray3d.stop();
+  tray3d=null;rerender();
+}
+function motionNote(){
+  if(Motion.why)return 'This device shows the plain version. '+escapeHtml(Motion.why);
+  if(!Motion.on)return 'The gold on the login page and dashboard stays still on this device.';
+  const i=tray3d&&tray3d.info();
+  if(!i||!i.fps)return 'The gold on the login page and dashboard moves. Open the dashboard once to see the speed here.';
+  return `${i.frozen?'Too slow to move on this device':`Runs at ${i.fps} frames a second`} (${i.pixels}${i.gentle?', less movement because this device asks for it':''}).`;
 }
 function openRates(){
   const s=Store.settings;
@@ -1295,6 +1324,10 @@ function renderSettings(){
         <h2 class="card-title" style="margin:20px 0 6px">Photos</h2>
         <div id="photoStorageStatus" class="note">Checking…</div>
       </section>
+      <section class="card"><h2 class="card-title">3D movement</h2>
+        <div class="seg" id="motionSeg"><button class="${Motion.on?'active':''}" data-v="on">On</button><button class="${Motion.on?'':'active'}" data-v="off">Off</button></div>
+        <p class="note" style="margin-top:12px">${motionNote()}</p>
+      </section>
       <section class="card"><h2 class="card-title">Backup</h2>
         <p class="note" style="margin-bottom:14px">${plural(Store.orders.length,'order')} and ${plural(Store.customers.length,'customer')} on this device. The backup file holds the records; photos stay on the server.</p>
         <div class="stack" style="gap:10px">
@@ -1308,6 +1341,7 @@ function renderSettings(){
   </div>`;
 }
 function wireSettings(){
+  wireSeg('motionSeg',setMotion);
   $('importInput').addEventListener('change',e=>{if(e.target.files[0])importData(e.target.files[0]);});
   Sync.renderStatus();
   checkPhotoStorage();

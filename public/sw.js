@@ -2,7 +2,7 @@
 // Pages and code: newest from the server, saved copy when the network is slow or gone.
 // Fonts and icons: saved copy first. Jewellery photos: saved the first time they are seen.
 // /api data is never cached here — app.js keeps the records on the phone itself.
-const SHELL = "shell-v3"; // raise the number when a font or icon file changes
+const SHELL = "shell-v4"; // raise the number when a font or icon file changes
 const PHOTOS = "photos";
 const MAX_PHOTOS = 400;
 const SHELL_FILES = [

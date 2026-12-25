@@ -216,6 +216,8 @@ main{container-type:inline-size;margin-left:var(--side);padding:calc(var(--top) 
   .tray-stages button{font-size:17px}
   .tray-due .strand{height:74px;max-width:760px}
 }
+@container (max-width:960px){.tray-stages i{width:88px;height:88px}.tray-stages button{gap:10px}}
+@container (min-width:520px) and (max-width:760px){.tray-stages{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .tray.flat i:not(.strand){display:none}
 .tray.flat .strand{height:10px;margin:14px 0 10px;border-radius:5px;background:rgba(255,255,255,.2);overflow:hidden}
 .tray.flat .strand span{display:block;height:100%;border-radius:5px;background:var(--gold-lit)}
